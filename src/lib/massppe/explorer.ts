@@ -20,7 +20,7 @@ import type { HousingData } from "./housing";
 import type { MapData, MapSeries } from "./map";
 import { notesContents, plainClick, type NoteUse } from "./notes";
 import { groupedPicker, type Picker } from "./picker";
-import { AMBER, BLUE, DEEP_GREEN, GRAY, GREEN, ORANGE, PINK, RED, VIOLET } from "./palette";
+import { AMBER, BLUE, DEEP_GREEN, GRAY, GREEN, ORANGE, PINK, RED, TEAL, VIOLET } from "./palette";
 import type { Community, Data, IncomeFifth, Listed, ListedTown, Meta, TownData } from "./data";
 
 type Values = Val[];
@@ -94,6 +94,11 @@ interface Entity {
   /** Students on October 1, from DESE's enrollment: by race and ethnicity and in selected groups, in percent of all
    * students (an average's pooled), and the students of its average district */
   students?: { total: Values; race: Record<(typeof RACE_SERIES)[number]["key"], Values>; groups: Record<StudentGroup, Values> };
+  /** Teachers and staff, from DESE's educator reports (staff_fields): teachers and all staff in FTE (an average's
+   * per district), students per teacher, the average teacher salary, and shares in percent */
+  staff?: { teachers: Values; all: Values; ratio: Values; salary: Values; rated: Values;
+    program: Record<string, Values>; race: Record<(typeof RACE_SERIES)[number]["key"], Values>; age: Record<string, Values>;
+    rating: Record<string, Values>; keep: Record<"retained" | "licensed" | "women", Values> };
   /** The newest year's students, a year past the axis */
   students_next?: { fy: number; total: number } & Partial<Record<StudentGroup, number>>;
 }
@@ -233,7 +238,11 @@ const BREAK_NAMES: [Breaks, string][] = [["none", "None"], ["2015", "At 2015"], 
 const HOME = "leverett";
 /** Every chart, by its key: its figure is #fig-<key>, its drawing #svg-<key> (#237: the one list of them) */
 const PANELS = ["ppe", "sped", "enroll", "ood", "nss", "rev", "tspend", "trev", "tres", "tfc", "tlevy", "tbill", "tdebt", "tcap",
-  "tval", "tpar", "teqv", "tpop", "tage", "trace", "tsex", "tdis", "nssb", "srace", "sgroups"] as const;
+  "tval", "tpar", "teqv", "tpop", "tage", "trace", "tsex", "tdis", "nssb", "srace", "sgroups",
+  "edfte", "edratio", "edsal", "edprog", "edkeep", "edrace", "edage", "edeval"] as const;
+/** The teachers and staff charts, in the order drawn (#269) */
+const STAFF_PANELS = ["edfte", "edratio", "edsal", "edprog", "edkeep", "edrace", "edage", "edeval"] as const;
+type StaffPanel = (typeof STAFF_PANELS)[number];
 type StackPanel = (typeof PANELS)[number];
 /** Charts whose legend picks aren't remembered from one visit to the next */
 const PICKS_NOT_KEPT = new Set<StackPanel>(["ood", "teqv", "tbill"]);
@@ -459,6 +468,39 @@ const RACE_SERIES = [
   { key: "asian", label: "Asian", color: GREEN },
   { key: "other_race", label: "Another race, or more than one", color: PINK },
   { key: "hispanic", label: "Hispanic or Latino, any race", color: BLUE },
+] as const;
+// Teachers and staff (#269). Counts and shares take the hues the students' charts use; age and rating are ordered
+const STAFF_COUNTS = [
+  { key: "teachers", label: "Teachers", what: "teachers", color: BLUE },
+  { key: "all", label: "All staff", what: "all staff", color: ORANGE },
+] as const;
+const STAFF_RATIO = [{ key: "ratio", label: "Students per teacher", what: "students per teacher", color: BLUE }] as const;
+const STAFF_PAY = [{ key: "salary", label: "Average teacher salary", what: "average teacher salary", color: BLUE }] as const;
+const STAFF_PROGRAM = [
+  { key: "general", label: "General education", color: BLUE },
+  { key: "sped", label: "Special education", color: VIOLET },
+  { key: "el", label: "English learners", color: GREEN },
+  { key: "cte", label: "Career and technical education", color: AMBER },
+] as const;
+const STAFF_KEEP = [
+  { key: "retained", label: "Teachers retained from the year before", what: "teachers retained", color: BLUE },
+  { key: "licensed", label: "Teachers licensed", what: "teachers licensed", color: GREEN },
+  { key: "women", label: "Staff who are women", what: "staff who are women", color: VIOLET },
+] as const;
+const STAFF_AGE = [
+  { key: "u26", label: "Under 26", color: "#b9d3f3" },
+  { key: "a26", label: "26 to 32", color: "#8fb9ec" },
+  { key: "a33", label: "33 to 40", color: "#5f9ce4" },
+  { key: "a41", label: "41 to 48", color: "#2a78d6" },
+  { key: "a49", label: "49 to 56", color: "#1c5cab" },
+  { key: "a57", label: "57 to 64", color: "#12407c" },
+  { key: "a65", label: "Over 64", color: "#0a2850" },
+] as const;
+const STAFF_RATING = [
+  { key: "exemplary", label: "Exemplary", color: TEAL },
+  { key: "proficient", label: "Proficient", color: BLUE },
+  { key: "needs", label: "Needs improvement", color: AMBER },
+  { key: "unsat", label: "Unsatisfactory", color: RED },
 ] as const;
 // Women: one of a pair, so the share alone, with its trend and the comparison's (Tim, #207)
 const SEX_SERIES = [{ key: "female", label: "Women", color: BLUE }] as const;
@@ -2390,7 +2432,7 @@ export async function startExplorer() {
 
 
   // The charts of columns in categories, whose hover cards list the categories under the total
-  const STACKED = new Set<string>(["ppe", "ood", "nss", "rev", "sped", "srace", "tspend", "trev", "tval", "tpar", "tlevy", "tres",
+  const STACKED = new Set<string>(["ppe", "ood", "nss", "rev", "sped", "srace", "edprog", "edrace", "edage", "edeval", "tspend", "trev", "tval", "tpar", "tlevy", "tres",
     "tdebt", "tcap", "tfc", "tage", "trace", "tsex", "tdis"]);
   /** With only the trends shown, a chart of columns has no categories to point to: its hover card gives the year's
    * total and the trend's figure, the town's or district's, then the comparison's while Comps is on (#225, #226) */
@@ -2783,6 +2825,25 @@ export async function startExplorer() {
       sel.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }
+  // Sections of charts (#270): the students' charts and the teachers' each fold, closed on arrival unless this
+  // browser remembers one open. A chart drawn while its section is closed has no size to measure, so opening a
+  // section draws the tab again
+  for (const g of document.querySelectorAll<HTMLDetailsElement>("details.chart-group")) {
+    try {
+      if (localStorage.getItem(CONSENT) === "yes" && localStorage.getItem(`mass-school-spending:${g.dataset.remember}`) === "open") g.open = true;
+    } catch { /* no storage: closed */ }
+    g.addEventListener("toggle", () => {
+      if (g.open) render();
+    });
+  }
+  /** Each section's count of charts, and no section where none of its charts has anything to show */
+  function chartGroups() {
+    for (const g of panelBox().querySelectorAll<HTMLDetailsElement>("details.chart-group")) {
+      const n = [...g.querySelectorAll<HTMLElement>("figure.panel")].filter((f) => !f.hidden).length;
+      g.hidden = n === 0;
+      g.querySelector(".group-count")!.textContent = `${n} chart${n === 1 ? "" : "s"}`;
+    }
+  }
   // The charts on this tab, each a link to it (#253: 9 on the district view and 16 on the town view, and nothing
   // listed them). Redrawn only when the charts shown change. Open on arrival, except on a phone.
   const jump = $<HTMLDetailsElement>("chart-jump");
@@ -2790,7 +2851,7 @@ export async function startExplorer() {
   let jumpDrawn = "";
   function jumpList() {
     const box = panelBox();
-    const figs = [...box.querySelectorAll<HTMLElement>(":scope > figure.panel")].filter((f) => !f.hidden);
+    const figs = [...box.querySelectorAll<HTMLElement>("figure.panel")].filter((f) => !f.hidden);
     const items = figs.map((f) => [f.id, (f.querySelector("h3")?.textContent ?? "").replace(/\s+/g, " ").trim()] as const);
     const drawn = JSON.stringify(items);
     if (drawn === jumpDrawn) return;
@@ -2805,6 +2866,12 @@ export async function startExplorer() {
         ev.preventDefault();
         const fig = $(id);
         const h = fig.querySelector<HTMLElement>("h3");
+        // A chart in a closed section: open it, which draws the tab again, then go
+        const group = fig.closest<HTMLDetailsElement>("details.chart-group");
+        if (group && !group.open) {
+          group.open = true;
+          render();
+        }
         fig.scrollIntoView({ block: "start" });
         if (h) {
           h.tabIndex = -1;
@@ -3356,8 +3423,9 @@ export async function startExplorer() {
       frame: (height, yTitle, yTitleShort) => ({ width, height, years, yTitle, yTitleShort }) };
     // Drawn in the order they always were, and listed for the hover as they always were
     const ppe = ppePanel(ctx), ood = oodPanel(ctx), enroll = enrollPanel(ctx), nss = nssPanel(ctx), nssb = nssbPanel(ctx),
-      rev = revPanel(ctx), sped = spedPanel(ctx), [srace, sgroups] = studentPanels(ctx);
-    panels = entries([ppe, enroll, nss, rev, ood, nssb, srace, sgroups, sped]);
+      rev = revPanel(ctx), sped = spedPanel(ctx), [srace, sgroups] = studentPanels(ctx), staff = staffPanels(ctx);
+    panels = entries([ppe, enroll, nss, rev, ood, nssb, srace, sgroups, sped, ...staff]);
+    chartGroups();
     if (hovered != null) setHover(null, null);
   }
 
@@ -3911,6 +3979,138 @@ export async function startExplorer() {
       return { title: `FY${years[i]}`, rows: rows.length ? rows : [{ value: "–", label: "No enrollment reported" }], note: `October 1, ${years[i] - 1}` };
     };
     return [{ panel: sr.panel, figure: $("fig-srace"), tip: sraceTip }, { panel: p9, figure: $("fig-sgroups"), tip: sgroupsTip }];
+  }
+
+  /** Teachers and staff, from DESE's educator reports (#269): three charts of one measure or two, four of shares, and
+   * one of selected shares. One source, as the students' charts; nulls where DESE reports none */
+  function staffPanels(ctx: DistrictCtx): PanelEntry[] {
+    const { e, c, cName, width, tall, frame, dollarsNote } = ctx;
+    const sf = e.staff;
+    for (const k of STAFF_PANELS) $(`fig-${k}`).hidden = !sf;
+    if (!sf) {
+      for (const k of STAFF_PANELS) delete fullTables[k];
+      return [];
+    }
+    const cs = c?.staff ?? null;
+    const district = e.kind === "district";
+    const whose = district ? `${e.name}'s` : "its districts'";
+    const per = district ? "" : ", average per district";
+    const yearsNote = "Each school year sits at its fiscal year: 2024-25 at FY2025. DESE's reports begin in FY2008; " +
+      "teacher salaries are published a year or more later than the rest.";
+    const one = (v: number) => v.toFixed(1);
+    const none = (i: number): TipContent => ({ title: `FY${years[i]}`, rows: [{ value: "–", label: "Nothing reported" }] });
+
+    /** A chart of lines: its measures, the comparison's of each, its subtitle and note, table, and hover card */
+    const lineChart = (key: StaffPanel, own: Measure[], cmpOf: ((x: Measure) => Values | null | undefined) | null, o: {
+      fmt: (v: number) => string; axis: (v: number) => string; step?: (v: number) => string; yTitle: string; yShort?: string;
+      floor: number; sub: string; help: string; caption: string; cmpEntry?: string; note?: string; ticks?: number[] }): PanelEntry => {
+      const m = measureLines(key, own, cmpOf,
+        { own: e.name, cmp: cName, cmpLabel: (x) => `${cName}, ${x.what}`, cmpEntry: o.cmpEntry ?? cName }, o.step ?? o.fmt);
+      $(`${key}-sub`).replaceChildren(o.sub + (m.fitted ? " Scale fitted to the selection." : "") + " ", helpTip(`${o.help}\n\n${yearsNote}`));
+      const panel = lines($(`svg-${key}`) as unknown as SVGSVGElement,
+        { ...frame(width < 520 ? 240 : 280, o.yTitle, o.yShort), trendsOnly: m.only }, m.lines,
+        o.ticks ?? niceTicks(Math.max(o.floor, m.max * 1.06), 4), o.axis, o.fmt, setHover, false, m.trends);
+      legend($(`legend-${key}`), m.legend, key);
+      fullTables[key] = { caption: o.caption, cols: [
+        ...m.all.map((x) => ({ label: x.label, values: x.values, fmt: o.fmt })),
+        ...(cmpOf ? m.all.flatMap((x) => ((v) => (v && v.some((y) => y != null) ? [{ label: `${cName}, ${x.what}`, values: v, fmt: o.fmt }] : []))(cmpOf(x))) : []),
+      ] };
+      const tip = (i: number): TipContent => {
+        const rows: TipRow[] = [
+          ...m.shown.filter((x) => x.values[i] != null).map((x) => ({ value: o.fmt(x.values[i]!), label: x.label, color: x.color, mark: "line" as const })),
+          ...trendRow(m.one ? m.trend : null, i, o.fmt, o.step ?? o.fmt),
+          ...(hiddenLines[key].has("cmp") ? [] : m.cmpShown.filter((x) => x.values[i] != null)
+            .map((x) => ({ value: o.fmt(x.values[i]!), label: x.label, color: COMPARE_COLOR, mark: "linedot" as const }))),
+        ];
+        return rows.length ? { title: `FY${years[i]}`, rows, note: o.note } : none(i);
+      };
+      return { panel, figure: $(`fig-${key}`), tip };
+    };
+    /** A chart of shares that fill the whole, as the students' by race */
+    const shareChart = (key: StaffPanel, defs: readonly { key: string; label: string; color: string }[], of: (x: NonNullable<Entity["staff"]>) => Record<string, Values>,
+      o: { yTitle: string; sub: string; help: string; full: string; base: Values; baseLabel: string; baseFmt: (v: number) => string }): PanelEntry => {
+      const seriesOf = (x: NonNullable<Entity["staff"]>): Series[] =>
+        defs.map((q) => ({ key: q.key, label: q.label, color: q.color, values: of(x)[q.key] ?? nulls(years.length) }));
+      const own = seriesOf(sf);
+      const has = years.map((_, i) => own.some((x) => x.values[i] != null));
+      const sr = shareStack({ key, name: e.name, series: own, cSeries: cs ? seriesOf(cs) : null, cmp: c, width, height: tall,
+        yTitle: o.yTitle, end: has.lastIndexOf(true), sub: o.sub, help: `${o.help}\n\n${yearsNote}`, full: o.full,
+        base: { values: o.base, label: o.baseLabel, fmt: o.baseFmt } });
+      const tip = (i: number): TipContent => !has[i] || o.base[i] == null ? none(i)
+        : sr.only && sr.sel ? { title: `FY${years[i]}`, rows: [
+          ...(sr.shownTotal[i] == null ? [] : [{ value: pctFmt(sr.shownTotal[i]!), label: capital(sr.sel), strong: true }]),
+          ...trendRow(sr.trend, i, pctFmt, points),
+          ...(sr.overlay && sr.overlay.values[i] != null ? [{ value: pctFmt(sr.overlay.values[i]!), label: sr.overlay.label, color: COMPARE_COLOR, mark: "linedot" as const, role: "cmp" as const }] : []),
+        ] } : { title: `FY${years[i]}`, rows: sr.rows(i) };
+      return { panel: sr.panel, figure: $(`fig-${key}`), tip };
+    };
+    const measures = (defs: readonly { key: string; label: string; what: string; color: string }[], of: Record<string, Values>): Measure[] =>
+      defs.map((q) => ({ ...q, values: of[q.key] ?? nulls(years.length) }));
+
+    const counts = { teachers: sf.teachers, all: sf.all };
+    const cCounts: Record<string, Values> | null = cs ? { teachers: cs.teachers, all: cs.all } : null;
+    const edfte = lineChart("edfte", measures(STAFF_COUNTS, counts), cCounts ? (x) => cCounts[x.key] : null, {
+      fmt: fte, axis: (v) => compact(v), yTitle: "Full-time equivalents", yShort: "FTE", floor: 4,
+      sub: `Teachers and all staff, in full-time equivalents${per}, from DESE.`,
+      help: "A full-time equivalent counts each person by the share of a full-time job they work, so two half-time " +
+        "teachers are one. Teachers are the staff DESE classes as teachers, in general and special education, English " +
+        "learner and career and technical programs. All staff adds administrators, instructional support such as " +
+        "paraprofessionals, counselors, nurses and other support staff. A district's own budget may group them differently.",
+      caption: `Teachers and all staff, ${e.name}, in full-time equivalents${per}`,
+      cmpEntry: `${cName}${c?.kind === "average" ? ", per district" : ""}`, note: district ? undefined : "Average per district" });
+    const edratio = lineChart("edratio", measures(STAFF_RATIO, { ratio: sf.ratio }), cs ? () => cs.ratio : null, {
+      fmt: one, axis: (v) => String(v), yTitle: "Students per teacher", yShort: "Students", floor: 4,
+      sub: `Students for each full-time-equivalent teacher${district ? "" : ", pooled over its districts"}, from DESE.`,
+      help: "DESE divides the students enrolled on October 1 by the teachers in full-time equivalents. It is not class " +
+        "size: special education, reading and other teachers who work with small groups count the same as classroom teachers.",
+      caption: `Students per teacher, ${e.name}` });
+    const pay = deflate(sf.salary);
+    const cPay = cs ? deflate(cs.salary) : null;
+    const edsal = lineChart("edsal", measures(STAFF_PAY, { salary: pay }), cPay ? () => cPay : null, {
+      fmt: usd, axis: (v) => compact(v, "$"), yTitle: "Average teacher salary", yShort: "Salary", floor: 1000,
+      sub: `What ${district ? e.name : "its districts"} paid teachers, over their full-time equivalents, from DESE. ${dollarsNote}.`,
+      help: "DESE divides the salaries a district reports paying its teachers in a school year by its teachers in " +
+        "full-time equivalents. It is an average across every step of the pay scale, so it moves when experienced " +
+        "teachers retire and newer ones replace them, as well as when the scale changes. An average pools its districts' " +
+        "salaries over their teachers.",
+      caption: `Average teacher salary, ${e.name} (${lower(dollarsNote)})` });
+    const edprog = shareChart("edprog", STAFF_PROGRAM, (x) => x.program, {
+      yTitle: "Teachers by program area", sub: `Shares of ${whose} teachers, in full-time equivalents, from DESE.`,
+      help: "The program each teacher's assignment is reported under: general education, special education, English " +
+        "learner education, or career and technical education.",
+      full: `Teachers by program area, ${e.name}, in percent of teachers`,
+      base: sf.teachers, baseLabel: `Teachers (FTE)${per}`, baseFmt: fte });
+    const cKeep = cs?.keep ?? null;
+    const edkeep = lineChart("edkeep", measures(STAFF_KEEP, sf.keep), cKeep ? (x) => cKeep[x.key as keyof typeof cKeep] : null, {
+      fmt: pctFmt, axis: (v) => `${v}%`, step: points, yTitle: "Share", floor: 100, ticks: [0, 25, 50, 75, 100],
+      sub: `Shares of ${whose} teachers and staff, from DESE.`,
+      help: "Teachers retained: of the teachers working in the district one year, the share still working in it as " +
+        "teachers the next, shown at the later year. In a small district one or two departures move it several points.\n\n" +
+        "Teachers licensed: the share of teachers, in full-time equivalents, who hold a Massachusetts license.\n\n" +
+        "Staff who are women: of all staff, in full-time equivalents. DESE also reports whether each district kept its " +
+        "superintendent and its principals; those are in the file under About the data.",
+      caption: `Teachers retained and licensed, and staff who are women, ${e.name}, in percent` });
+    const edrace = shareChart("edrace", RACE_SERIES, (x) => x.race, {
+      yTitle: "Staff by race and ethnicity", sub: `Shares of ${whose} staff, in full-time equivalents, from DESE.`,
+      help: "All staff, as each reports: Hispanic or Latino staff of any race, and each race of the staff who aren't " +
+        "Hispanic or Latino. Another race, or more than one, includes American Indian or Alaska Native, Native Hawaiian " +
+        "or Pacific Islander, and multiracial staff.",
+      full: `Staff by race and ethnicity, ${e.name}, in percent of all staff`,
+      base: sf.all, baseLabel: `All staff (FTE)${per}`, baseFmt: fte });
+    const edage = shareChart("edage", STAFF_AGE, (x) => x.age, {
+      yTitle: "Staff by age", sub: `Shares of ${whose} staff, in full-time equivalents, from DESE.`,
+      help: "All staff, by the age groups DESE reports.",
+      full: `Staff by age, ${e.name}, in percent of all staff`,
+      base: sf.all, baseLabel: `All staff (FTE)${per}`, baseFmt: fte });
+    const edeval = shareChart("edeval", STAFF_RATING, (x) => x.rating, {
+      yTitle: "Educators by evaluation rating", sub: `Shares of ${whose} evaluated educators, from DESE.`,
+      help: "Each teacher and administrator evaluated in a school year gets one of four overall ratings under the " +
+        "state's evaluation framework, from FY2013. DESE withholds the ratings where few educators were evaluated, " +
+        "so a small district has years with none, and it published none for FY2020 in many districts or for FY2021 in some. Charter " +
+        "schools aren't required to report.",
+      full: `Educators by evaluation rating, ${e.name}, in percent of those evaluated`,
+      base: sf.rated, baseLabel: `Educators evaluated${per}`, baseFmt: district ? (v) => Math.round(v).toLocaleString("en-US") : fte });
+    return [edfte, edratio, edsal, edprog, edkeep, edrace, edage, edeval];
   }
 
   /** Keep keyboard focus on the legend button that was just pressed. */

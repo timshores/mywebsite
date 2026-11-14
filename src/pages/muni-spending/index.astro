@@ -40,6 +40,8 @@ const SOURCE_FILES: { group: string; files: { file: string; holds: string; sourc
       source: "DESE, net school spending compliance summaries (FY2010 to FY2020 from the Internet Archive)", url: "https://www.doe.mass.edu/finance/chapter70/compliance.html", retrieved: "Nov 5, 2026" },
     { file: "dese_enrollment.csv", holds: "Every district's students by race and ethnicity, gender, and selected groups, each October 1 from 1991",
       source: "DESE, Enrollment: Grade, Race/Ethnicity, Gender, and Selected Populations", url: "https://educationtocareer.data.mass.gov/d/t8td-gens", retrieved: "Nov 5, 2026" },
+    { file: "dese_staffing.csv", holds: "Every district's teachers and staff: counts, students per teacher, salaries, program areas, retention, race and ethnicity, gender, age, and evaluation ratings, FY2008 to FY2026 (salaries FY1997 to FY2024)",
+      source: "DESE, School and District Profiles, statewide educator reports", url: "https://profiles.doe.mass.edu/statereport/#Educators", retrieved: "Nov 14, 2026" },
     { file: "nces_ma_districts.csv", holds: "The crosswalk from federal district IDs to DESE's district codes",
       source: "NCES Common Core of Data, through the Urban Institute's Education Data Portal", url: "https://educationdata.urban.org/", retrieved: "Oct 21, 2026" },
   ] },
@@ -118,8 +120,12 @@ const SOURCE_FILES: { group: string; files: { file: string; holds: string; sourc
 // -body), the cmp- boxes of the comparison table, the button's data-table. {dper} and {per} stand where a title or
 // a chart's description names the amounts, per pupil or per resident until the reader picks others: explorer.ts
 // rewrites the headings' spans, and the descriptions from data-aria-dper and data-aria-per.
+// Sections of charts, closed until opened: their names
+const GROUPS = { students: "Students", staff: "Teachers and staff" };
 type Chart = {
   key: string;
+  /** The section the chart sits in, with the charts beside it that share it: one that opens and closes (#270) */
+  group?: keyof typeof GROUPS;
   /** The parts of About the data the chart draws on, which explorer.ts links under it */
   about: string;
   title: string;
@@ -151,11 +157,31 @@ const DISTRICT_CHARTS: Chart[] = [
     svg: "Lines of in-district, foundation, and out-of-district enrollment for each fiscal year.", compare: ["enroll"] },
   { key: "ood", about: "spending-on-out-of-district-fte", title: "Spending on out-of-district FTE",
     svg: "Columns of what the district pays to educate its pupils elsewhere, for each fiscal year.", compare: ["ood"] },
-  { key: "srace", about: "students", title: "Students by race and ethnicity",
+  { key: "srace", group: "students", about: "students", title: "Students by race and ethnicity",
     legend: "Race and ethnicity groups. Select one or more to show only those.",
     svg: "Stacked columns of students' shares by race and Hispanic or Latino origin for each fiscal year." },
-  { key: "sgroups", about: "students", title: "Students in selected groups",
+  { key: "sgroups", group: "students", about: "students", title: "Students in selected groups",
     svg: "Lines of the shares of students with disabilities, English learners, low income students, and students with high needs for each fiscal year." },
+  { key: "edfte", group: "staff", about: "teachers-and-staff", title: "Teachers and staff",
+    svg: "Lines of teachers and all staff, in full-time equivalents, for each fiscal year." },
+  { key: "edratio", group: "staff", about: "teachers-and-staff", title: "Students per teacher",
+    svg: "A line of students per full-time-equivalent teacher for each fiscal year." },
+  { key: "edsal", group: "staff", about: "teachers-and-staff", title: "Average teacher salary",
+    svg: "A line of the average teacher salary for each fiscal year." },
+  { key: "edprog", group: "staff", about: "teachers-and-staff", title: "Teachers by program area",
+    legend: "Program areas. Select one or more to show only those.",
+    svg: "Stacked columns of teachers' shares in general education, special education, English learner and career and technical programs for each fiscal year." },
+  { key: "edkeep", group: "staff", about: "teachers-and-staff", title: "Teachers retained and licensed, and staff who are women",
+    svg: "Lines of the shares of teachers retained from the year before, teachers licensed, and staff who are women for each fiscal year." },
+  { key: "edrace", group: "staff", about: "teachers-and-staff", title: "Staff by race and ethnicity",
+    legend: "Race and ethnicity groups. Select one or more to show only those.",
+    svg: "Stacked columns of staff's shares by race and Hispanic or Latino origin for each fiscal year." },
+  { key: "edage", group: "staff", about: "teachers-and-staff", title: "Staff by age",
+    legend: "Age groups. Select one or more to show only those.",
+    svg: "Stacked columns of staff's shares by age group for each fiscal year." },
+  { key: "edeval", group: "staff", about: "teachers-and-staff", title: "Educators by evaluation rating",
+    legend: "Evaluation ratings. Select one or more to show only those.",
+    svg: "Stacked columns of evaluated educators' shares by overall rating for each fiscal year." },
   { key: "nss", about: "chapter-70-aid-and-net-school-spending", title: "Chapter 70 aid and net school spending",
     legend: "Net school spending components. Select one or more to show only those.",
     svg: "Stacked columns of Chapter 70 aid, required local contribution, and local contribution above required{dper} for each fiscal year.",
@@ -216,6 +242,13 @@ const TOWN_CHARTS: Chart[] = [
     legend: "Population with a disability, with the trend and the comparison",
     svg: "Columns of the share of residents with a disability for each of the Census Bureau's five-year estimates." },
 ];
+// A tab's charts in the order drawn, the neighbors that share a section together
+const blocks = (charts: Chart[]) => charts.reduce<{ group?: Chart["group"]; charts: Chart[] }[]>((out, c) => {
+  const last = out[out.length - 1];
+  if (c.group && last?.group === c.group) last.charts.push(c);
+  else out.push({ group: c.group, charts: [c] });
+  return out;
+}, []);
 // The two tabs' sets of charts, each in a box the explorer shows with its tab
 const PANELS = [
   { id: "panels", view: "districts", charts: DISTRICT_CHARTS },
@@ -586,7 +619,7 @@ const asFirst = (c: Chart) => (c.svg + KEYS)
     </section>
 
     {PANELS.map((p, i) => (
-      <>{i > 0 && " "}<div id={p.id} class="panels" data-view-only={p.view} hidden={p.hidden}>{p.charts.map((c) => {
+      <>{i > 0 && " "}<div id={p.id} class="panels" data-view-only={p.view} hidden={p.hidden}>{blocks(p.charts).map((b) => { const figs = b.charts.map((c) => {
         // Each chart from DISTRICT_CHARTS or TOWN_CHARTS. One a note can stand in for keeps the rest in a box, which
         // goes when the note shows. Astro drops the space after an expression here, so a {" "} puts back the ones
         // between the parts, and the page is built as the figures written out by hand were
@@ -629,7 +662,13 @@ const asFirst = (c: Chart) => (c.svg + KEYS)
               )}{c.none && " "}</Body>
           </figure></>
         );
-      })} </div></>
+      });
+      return b.group ? (
+        <> <details class="chart-group" id={`group-${b.group}`} data-remember={`group-${b.group}`}>
+          <summary><span class="group-title">{GROUPS[b.group]}</span> <span class="group-count">{b.charts.length} charts</span></summary>
+          <div class="group-body">{figs} </div>
+        </details></>
+      ) : figs; })} </div></>
     ))}
     </div>
 
@@ -896,6 +935,24 @@ const asFirst = (c: Chart) => (c.svg + KEYS)
         aren't. Low income has meant three things: eligibility for free or reduced-price meals through FY2014,
         economically disadvantaged, by families' enrollment in programs such as SNAP, from FY2015 to FY2021, and a
         broader low income from FY2022; the chart keeps them apart. An average pools its districts' students.
+      </p>
+      <p>
+        <strong>Teachers and staff</strong> come from the statewide educator reports behind DESE's
+        <a href="https://profiles.doe.mass.edu/statereport/#Educators">School and District Profiles</a>
+        (<a href="/muni-spending/data/districts-staff.csv" download>CSV</a>): the Teacher Data Report, Teacher
+        Salaries, Teacher by Program Area, Staffing Retention Rates, Staffing Data by Race/Ethnicity and Gender,
+        Educators by Age Groups, and Educator Evaluation Data. Each school year is shown at its fiscal year. Counts are
+        full-time equivalents, from FY2008. Teachers are the staff DESE classes as teachers; a district's own budget
+        may group its staff differently, so its count of teaching positions can be larger. Students per teacher is
+        DESE's own figure, October 1 enrollment over teachers. The average teacher salary is the salaries a district
+        reports paying its teachers over their full-time equivalents; DESE publishes it a year or more after the
+        other reports, and its FY2013 file gives two pairs of vocational and agricultural schools one code each, so
+        those four rows are left out. Retention is the share of one year's teachers still teaching in the district
+        the next, shown at the later year. Race and ethnicity, gender and age cover all staff. Evaluation ratings
+        cover every educator evaluated, from FY2013; DESE withholds them where few were evaluated, and charter schools
+        aren't required to report. The file also has superintendent and principal retention and the shares of
+        experienced and in-field teachers, which the charts don't draw. An average pools its districts: teachers and
+        staff are its average district's, and each share and the salary is the sum over its districts.
       </p>
       <p>
         <strong>Town budgets</strong> come from each town's <a href="https://dls-gw.dor.state.ma.us/reports/rdPage.aspx?rdReport=ScheduleA.GenFund_MAIN">Schedule A</a>

@@ -1303,6 +1303,38 @@ html.modal-open {
 }
 
 /* Panels */
+/* A section of charts that opens and closes (#270): its name and count on one line, its charts spaced as the rest */
+.explorer .chart-group > summary {
+  cursor: pointer;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-family: "Besley", serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.explorer .chart-group > summary:hover {
+  border-color: var(--accent);
+}
+
+.explorer .chart-group .group-count {
+  font-family: "Karla", sans-serif;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+  margin-left: 0.4rem;
+}
+
+.explorer .chart-group .group-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  margin-top: 1.5rem;
+}
+
 .explorer .panels {
   display: grid;
   /* minmax(0, …) so a wide open table scrolls inside its box instead of
