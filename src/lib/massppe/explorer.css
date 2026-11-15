@@ -1351,32 +1351,54 @@ html.modal-open {
   margin-left: 0.4rem;
 }
 
+/* Its charts run edge to edge, their rows' shading meeting the section's sides */
 .explorer .chart-group .group-body {
+  --row-base: var(--group-tint);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
-  padding: 1.5rem 0.9rem 1.2rem;
+  padding: 0.5rem var(--row-pad);
 }
 
-@media (max-width: 640px) {
-  .explorer .chart-group .group-body {
-    padding-inline: 0.5rem;
-  }
+.explorer .chart-group .panel {
+  border-radius: 0;
 }
 
 .explorer .panels {
+  /* Each chart a row, every other one shaded a little darker than what it sits on (#272): the paper here, a
+     section's color in a section. A row's padding comes out of the margin beside it, so the chart keeps the
+     column's width and lines up with the tiles above */
+  --row-base: var(--paper);
+  --row-pad: 0.9rem;
   display: grid;
   /* minmax(0, …) so a wide open table scrolls inside its box instead of
      widening the column (and with it every chart) */
   grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
   transition: opacity 0.2s ease;
+}
+
+@media (max-width: 640px) {
+  .explorer .panels {
+    --row-pad: 0.6rem;
+  }
+}
+
+.explorer .panels > .chart-group {
+  margin-top: 1.25rem;
 }
 
 .explorer .panel {
   position: relative;
-  margin: 0;
+  margin: 0 calc(-1 * var(--row-pad));
+  padding: 1rem var(--row-pad);
+  border-radius: 8px;
   min-width: 0;
+}
+
+/* The rows count only the charts shown, so the shading alternates however many a district or town has. The
+   shaded row's --surface is its shade, so what the chart draws in the surface color matches it */
+.explorer .panel:nth-child(even of .panel:not([hidden])) {
+  --surface: color-mix(in srgb, var(--row-base) 96%, var(--ink));
+  background: var(--surface);
 }
 
 .explorer .panel h3 {
@@ -3291,6 +3313,13 @@ html.modal-open {
 
 .explorer .enlarge-body > .is-enlarged {
   margin: 0 auto;
+}
+
+/* Enlarged, a chart is no longer a row: no shading, no padding */
+.explorer .enlarge-body > .panel.is-enlarged {
+  --surface: var(--paper);
+  padding: 0;
+  background: none;
 }
 
 /* Enlarged, text runs a little wider, leaving the chart more of the height */
