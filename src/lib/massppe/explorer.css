@@ -1303,20 +1303,43 @@ html.modal-open {
 }
 
 /* Panels */
-/* A section of charts that opens and closes (#270): its name and count on one line, its charts spaced as the rest */
+/* A section of charts that opens and closes (#270): its name and count on one line, its charts spaced as the rest.
+   Each section has its own pale color, open or closed, the students' green and the teachers' blue (#271). The
+   section's --surface is that color, so what the charts draw in the surface color (the rings at a trend line's ends,
+   the halos behind labels) takes it too */
+.explorer .chart-group {
+  --surface: var(--group-tint);
+  border: 1px solid var(--group-line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.explorer #group-students {
+  --group-tint: #edf3e8;
+  --group-line: #c9d8bf;
+}
+
+.explorer #group-staff {
+  --group-tint: #e8f0f6;
+  --group-line: #c2d4e2;
+}
+
 .explorer .chart-group > summary {
   cursor: pointer;
   padding: 0.7rem 0.9rem;
-  border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface);
   font-family: "Besley", serif;
   font-size: 1.2rem;
   font-weight: 600;
   color: var(--ink);
 }
 
-.explorer .chart-group > summary:hover {
+.explorer .chart-group[open] > summary {
+  border-bottom: 1px solid var(--group-line);
+  border-radius: 10px 10px 0 0;
+}
+
+.explorer .chart-group:has(> summary:hover) {
   border-color: var(--accent);
 }
 
@@ -1332,7 +1355,13 @@ html.modal-open {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2rem;
-  margin-top: 1.5rem;
+  padding: 1.5rem 0.9rem 1.2rem;
+}
+
+@media (max-width: 640px) {
+  .explorer .chart-group .group-body {
+    padding-inline: 0.5rem;
+  }
 }
 
 .explorer .panels {
