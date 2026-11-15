@@ -3559,16 +3559,19 @@ html.modal-open {
 }
 
 /* Detail sits on the tab bar's line where the bar has room beside its tabs, and on the introduction's line where
-   that's closed; the tabs still take the bar's full width between (#250) */
-@media (min-width: 1100px) {
+   that's closed; the tabs still take the bar's full width between (#250). On the bar's line it stays pinned with
+   the bar as the page scrolls (#273): sticky at the 0.5rem it sits below the bar's top. The tabs end 792px in at
+   every width and the switch takes 118px (122px at Off), so from 1000px there's room for it */
+@media (min-width: 1000px) {
   .explorer #detail-dial {
-    position: relative;
+    position: sticky;
+    top: 0.5rem;
     z-index: 31;
     margin: 0 0 -2.55rem auto;
   }
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 999px) {
   .explorer .intro:not([open]) ~ #detail-dial {
     margin-top: -2.9rem;
   }
