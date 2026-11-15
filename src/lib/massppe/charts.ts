@@ -161,9 +161,26 @@ interface Frame {
   sparse?: boolean;
   /** Only the trends: no columns, comparison, extra lines or marks, on the chart's own scale */
   trendsOnly?: boolean;
+  /** A second measure on its own scale, read on an axis at the right (lines only; Tim likes dual axes, #274, and a
+   * chart that has one lets the reader turn either axis off). Not drawn with only the trends shown */
+  right?: RightAxis;
+}
+
+export interface RightAxis {
+  series: Series[];
+  ticks: number[];
+  /** The ticks' figures, and the figure at a line's end */
+  fmt: (v: number) => string;
+  endFmt: (v: number) => string;
+  title: string;
+  titleShort?: string;
 }
 
 const MARGIN = { top: 18, right: 64, bottom: 30, left: 80 };
+/** With an axis at the right, a column for its figures between the plot and the lines' end figures. On a narrow chart
+ * there's no room for both, and the end figures go */
+const RIGHT_ROOM = 48;
+const rightOf = (frame: Frame) => (frame.right && !frame.trendsOnly ? frame.right : null);
 /** Room under the year labels for the axis title, added to the frame's height */
 const X_TITLE_ROOM = 20;
 // Axis titles: big and bold like the scatterplots' (.sc-title)
@@ -196,7 +213,8 @@ export function niceTicks(max: number, count = 5): number[] {
 /** The year axis every chart on it shares: n years, each a step wide, a year's x at its step's middle (#237) */
 function yearAxis(frame: Frame) {
   const n = frame.years.length;
-  const plotW = Math.max(10, frame.width - MARGIN.left - MARGIN.right);
+  const right = MARGIN.right + (rightOf(frame) && frame.width >= 520 ? RIGHT_ROOM : 0);
+  const plotW = Math.max(10, frame.width - MARGIN.left - right);
   const step = plotW / n;
   return { n, plotW, step, x: (i: number) => MARGIN.left + step * (i + 0.5) };
 }
@@ -599,12 +617,48 @@ export function lines(
       if (i === frame.years.length - 1) ends.push({ y: ax.y(v!), text: endFmt(v!) });
     }
   }
-  // End labels: keep one from any pair closer than a line of text
+  // The second measure, on its own scale: its figures beside the plot's right edge, its name along the chart's right
+  // side, its lines over the first measure's
+  const right = rightOf(frame);
+  const rAx = right ? new Axis(frame, right.ticks) : null;
+  if (right && rAx) {
+    const edge = MARGIN.left + ax.plotW;
+    const rg = svgEl("g", { class: "grid grid-right", "aria-hidden": "true" }, svg);
+    for (const t of right.ticks) {
+      svgEl("line", { x1: edge, x2: edge + 4, y1: rAx.y(t), y2: rAx.y(t), class: "axis-tick" }, rg);
+      const label = svgEl("text", { x: edge + 8, y: rAx.y(t), dy: "0.32em", class: "tick" }, rg);
+      label.textContent = right.fmt(t);
+    }
+    const room = ax.plotH + MARGIN.top;
+    const name = [right.title, right.titleShort].find((s): s is string => !!s && s.length * TITLE_PX * 0.6 <= room)
+      ?? right.titleShort ?? right.title;
+    const title = svgEl("text", { transform: `translate(${frame.width - 8} ${MARGIN.top + ax.plotH / 2}) rotate(90)`,
+      "text-anchor": "middle", class: "sc-title" }, rg);
+    title.textContent = name;
+    for (const s of right.series) {
+      if (!s.values.some((v) => v != null)) continue;
+      const sg = svgEl("g", { "data-key": lineKey(s.key) }, g);
+      svgEl("path", { d: linePath(rAx, s.values), stroke: s.color, class: "series-line", ...(s.dash ? { "stroke-dasharray": s.dash } : {}) }, sg);
+      if (s.key.startsWith("cmp")) {
+        s.values.forEach((v, i) => {
+          if (v != null) svgEl("circle", { cx: rAx.x(i), cy: rAx.y(v), r: 3, fill: s.color, class: "dot" }, sg);
+        });
+      }
+      const last = s.values.map((v, i) => [v, i] as const).filter(([v]) => v != null).pop();
+      if (last) {
+        const [v, i] = last;
+        svgEl("circle", { cx: rAx.x(i), cy: rAx.y(v!), r: 4, fill: s.color, class: "dot" }, sg);
+        if (i === frame.years.length - 1) ends.push({ y: rAx.y(v!), text: right.endFmt(v!) });
+      }
+    }
+  }
+  // End labels: keep one from any pair closer than a line of text. With an axis at the right they sit past its
+  // figures, and a narrow chart has no room for them
   ends.sort((a, b) => a.y - b.y);
   let lastY = -Infinity;
-  for (const e of ends) {
+  for (const e of right && frame.width < 520 ? [] : ends) {
     if (e.y - lastY < 14) continue;
-    const t = svgEl("text", { x: MARGIN.left + ax.plotW + 10, y: e.y, dy: "0.32em", class: "end-label" }, svg);
+    const t = svgEl("text", { x: MARGIN.left + ax.plotW + (right ? RIGHT_ROOM - 2 : 10), y: e.y, dy: "0.32em", class: "end-label" }, svg);
     t.textContent = e.text;
     lastY = e.y;
   }
@@ -621,10 +675,12 @@ export function lines(
       band.setAttribute("x", i == null ? "-999" : String(MARGIN.left + ax.step * i));
       hoverDots.replaceChildren();
       if (i == null) return;
-      for (const s of series) {
-        const v = s.values[i];
-        if (v == null) continue;
-        svgEl("circle", { cx: x, cy: ax.y(v), r: 5, fill: s.color, class: "dot" }, hoverDots);
+      for (const [a, list] of [[ax, series], [rAx, right?.series ?? []]] as const) {
+        for (const s of list) {
+          const v = s.values[i];
+          if (v == null || !a) continue;
+          svgEl("circle", { cx: x, cy: a.y(v), r: 5, fill: s.color, class: "dot" }, hoverDots);
+        }
       }
     },
   };

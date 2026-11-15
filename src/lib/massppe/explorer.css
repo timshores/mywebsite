@@ -1679,6 +1679,12 @@ html.modal-open {
   stroke-width: 1;
 }
 
+/* An axis at the right: a short mark at each of its figures, since its ticks don't fall on the grid (#274) */
+.explorer .panel .axis-tick {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+
 .explorer .panel .tick {
   font-size: 12px;
   fill: var(--muted);
@@ -2106,6 +2112,12 @@ html.modal-open {
 
 /* While the drawer is open, its first card stands in for the trend's entry in the legend under it */
 .explorer .totals.has-trend-card[open] ~ .legend-below li:has([data-key="line:trend"]) {
+  display: none;
+}
+
+/* and the cards give the comparison's yearly figures, stretch by stretch with Trend breaks on, so its entry keeps only
+   its name: with breaks the figures ran to a long line repeating the cards' (#274) */
+.explorer .totals[open] ~ .legend-below li:has([data-key="line:cmp"]) .legend-detail {
   display: none;
 }
 

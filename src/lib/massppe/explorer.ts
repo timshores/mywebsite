@@ -1748,6 +1748,8 @@ export async function startExplorer() {
   const stacksOf = new Map<StackPanel, string>();
   // The labor force chart: the unemployment rate, or the residents, labor force and employed behind it
   let popView: "rate" | "people" = "rate";
+  /** The tax bill chart's axes (#274): both, the bill alone, or its share of income per capita alone */
+  let billAxes: "both" | "bill" | "share" = "both";
   // What was last written, so a redraw that changes nothing writes nothing (#237: every render wrote)
   let written = "";
   function remember() {
@@ -2016,6 +2018,11 @@ export async function startExplorer() {
   document.querySelectorAll<HTMLInputElement>('input[name="tpop-view"]').forEach((r) => r.addEventListener("change", () => {
     if (!r.checked) return;
     popView = r.value === "people" ? "people" : "rate";
+    render();
+  }));
+  document.querySelectorAll<HTMLInputElement>('input[name="tbill-view"]').forEach((r) => r.addEventListener("change", () => {
+    if (!r.checked) return;
+    billAxes = r.value === "bill" ? "bill" : r.value === "share" ? "share" : "both";
     render();
   }));
   /** A dial in the Detail dial's look; the page's styles are scoped to its own markup, so it borrows that dial's scope */
@@ -4902,22 +4909,48 @@ export async function startExplorer() {
       { key: "bill", label: t.name, color: POP_COLOR, values: deflate(t.sf_bill!) },
       ...(drawn("tbill", "cmp", billCmp) ? [billCmp!] : []),
     ];
-    const billTrend = trendOf(t.name, null, bills[0].values);
-    const billTv = trendView("tbill", drawn("tbill", "trend", billTrend), billCmp, c?.name ?? "");
-    const p8 = lines($("svg-tbill") as unknown as SVGSVGElement,
-      { width, height: width < 520 ? 220 : 260, years, yTitle: "Single-family tax bill", yTitleShort: "Tax bill", trendsOnly: billTv.only }, bills,
-      niceTicks(bMax * 1.04, 4), fmtUsd, usd, setHover, false, billTv.trends);
-    legend($("legend-tbill"), [
-      { label: t.name, color: POP_COLOR, mark: "line" as const, spot: "bill" },
+    // The bill as a share of income per capita, on a second axis at the right, 0% to 100% (Tim, #274). Either axis can
+    // be turned off, both shown to start; alone, the share takes the left axis, and the comparison's share joins it
+    const shareVals = t.sf_bill_income ?? null;
+    const hasShare = !!shareVals?.some((v) => v != null);
+    const axes = hasShare ? billAxes : "bill";
+    $("tbill-views").hidden = !hasShare;
+    document.querySelectorAll<HTMLInputElement>('input[name="tbill-view"]').forEach((r) => (r.checked = r.value === axes));
+    const SHARE_TICKS = [0, 0.25, 0.5, 0.75, 1];
+    const shareTick = (v: number) => `${Math.round(v * 100)}%`;
+    const shareLabel = "Bill as a share of income per capita";
+    const shareLine: Series | null = shareVals ? { key: "share", label: `${t.name}, ${lower(shareLabel)}`, color: VIOLET, values: shareVals } : null;
+    const shareCmp: Series | null = c?.sf_bill_income ? { key: "cmp", label: c.name, color: COMPARE_COLOR, values: c.sf_bill_income } : null;
+    const billTrend = axes === "share" ? null : trendOf(t.name, null, bills[0].values);
+    const billTv = trendView("tbill", billTrend && drawn("tbill", "trend", billTrend), axes === "share" ? null : billCmp, c?.name ?? "");
+    const svgBill = $("svg-tbill") as unknown as SVGSVGElement;
+    const height = width < 520 ? 220 : 260;
+    const p8 = axes === "share"
+      ? lines(svgBill, { width, height, years, yTitle: "Share of income per capita", yTitleShort: "Share of income" },
+        [shareLine!, ...(drawn("tbill", "cmp", shareCmp) ? [shareCmp!] : [])], SHARE_TICKS, shareTick, pct, setHover)
+      : lines(svgBill, { width, height, years, yTitle: "Single-family tax bill", yTitleShort: "Tax bill", trendsOnly: billTv.only,
+        right: axes === "both" ? { series: [shareLine!], ticks: SHARE_TICKS, fmt: shareTick, endFmt: pct,
+          title: "Share of income per capita", titleShort: "Share of income" } : undefined }, bills,
+        niceTicks(bMax * 1.04, 4), fmtUsd, usd, setHover, false, billTv.trends);
+    legend($("legend-tbill"), axes === "share" ? [
+      { label: shareLine!.label, color: VIOLET, mark: "line" as const, spot: "share" },
+      // The comparison's share, without a trend's figure: the share has no trend line
+      ...(shareCmp ? [{ label: shareCmp.label, color: COMPARE_COLOR, mark: "linedot" as const, line: "cmp" as const }] : []),
+    ] : [
+      { label: `${t.name}, tax bill${axes === "both" ? " (left axis)" : ""}`, color: POP_COLOR, mark: "line" as const, spot: "bill" },
+      ...(axes === "both" ? [{ label: `${shareLine!.label} (right axis)`, color: VIOLET, mark: "line" as const, spot: "share" }] : []),
       ...lineLegend(billTrend, billCmp, usd),
     ], "tbill");
     const rate = t.sf_rate?.[bIdx];
-    $("tbill-sub").textContent = `${dollarsNote}. The state's average single-family tax bill: single-family assessed ` +
-      "value over single-family homes, times the tax rate." +
-      (rate != null && t.sf_bill?.[bIdx] != null ? ` In FY${years[bIdx]}, ${t.kind === "town" ? `${t.name}'s` : "the"} bill ` +
-        `was ${usd(t.sf_bill[bIdx]!)} at $${rate.toFixed(2)} per $1,000 of value` +
-        (t.sf_bill_income?.[bIdx] != null ? `, ${pct(t.sf_bill_income[bIdx]!)} of income per capita.` : ".") : "");
-    // The share's work, for a town (#246): DLS's bill and income per capita, and the share DLS publishes too
+    // "The state's average" read as the statewide average (#274): the subtitle names the town's homes and the agency
+    const whose = t.kind === "town" ? `${t.name}'s` : "the";
+    $("tbill-sub").textContent = `${dollarsNote}. The bill is the average assessed value of ${whose} single-family homes ` +
+      "times the tax rate, as the state's Division of Local Services (DLS) reports it." +
+      (rate != null && t.sf_bill?.[bIdx] != null ? ` In FY${years[bIdx]}, the bill was ${usd(t.sf_bill[bIdx]!)} at a rate of ` +
+        `$${rate.toFixed(2)} per $1,000 of assessed value.` +
+        (t.sf_bill_income?.[bIdx] != null ? ` That is ${pct(t.sf_bill_income[bIdx]!)} of ${whose} income per capita.` : "") : "");
+    // The work for the bill the chart draws, then for the share of income under the title (#246), each part headed with
+    // the figure it reaches: with the share last and no headings, the work read as the chart's own (#274)
     const share = t.kind === "town" ? t.sf_bill_income?.[bIdx] : null;
     // The record's summary, if it has one: a missing entry says "not checked", never breaks the page
     const ev = (evidence as { bill_income?: { checked: string; record: string; links: number; passed: number;
@@ -4925,22 +4958,32 @@ export async function startExplorer() {
     $("tbill-work").replaceChildren(...(share != null && rate != null && t.sf_bill?.[bIdx] != null && t.income_pc?.[bIdx] != null ? [(() => {
       const work = showWork({
         steps: [
-          { value: `$${rate.toFixed(2)}`, label: "Residential tax rate", detail: `Per $1,000 of assessed value, FY${years[bIdx]}`,
+          // Each part's heading says where the chart draws its figure: on which axis with both shown (#274)
+          { part: `The average single-family tax bill${axes === "both" ? ": the line read on the left axis" : axes === "bill" ? ": the line on the chart" : ""}`,
+            value: `$${rate.toFixed(2)}`, label: "Residential tax rate", detail: `Per $1,000 of assessed value, FY${years[bIdx]}`,
             kind: "reported", source: "DLS" },
           { value: usd(t.sf_bill[bIdx]!), label: "Average single-family tax bill",
-            detail: "The town's single-family assessed value over its single-family homes, times that rate", kind: "reported", source: "DLS" },
-          { value: usd(t.income_pc[bIdx]!), label: "Income per capita",
-            detail: "Residents' income on state tax returns over the Census Bureau's population, students included", kind: "reported", source: "DLS" },
+            detail: "The average assessed value of the town's single-family homes, times the tax rate",
+            kind: "reported", source: "DLS" },
+          { part: `The bill as a share of income per capita${axes === "both" ? ": the line read on the right axis" : axes === "share" ? ": the line on the chart" : ""}`,
+            value: usd(t.income_pc[bIdx]!), label: "Income per capita",
+            detail: "Residents' income on Massachusetts tax returns, divided by the Census Bureau's count of residents, which " +
+              "includes college students", kind: "reported", source: "DLS" },
           { value: pct(share), label: "The bill as a share of income per capita",
-            detail: "The bill over income per capita. DLS publishes the same percentage in its report", kind: "computed" },
+            detail: "The bill divided by income per capita. DLS publishes the same percentage in its report",
+            calc: `${usd(t.sf_bill[bIdx]!)} ÷ ${usd(t.income_pc[bIdx]!)}`, kind: "computed" },
         ],
-        notesHead: "What it measures",
-        assumptions: ["One home's bill set against one resident's share of the town's income. A town with large " +
-          "households, or with many residents who report little income, runs high on it."],
+        notesHead: "What the share measures",
+        // Tim's wording (#274), with the average home for "a single household", reported income for "low-income", and
+        // "higher" for "high", since the share is high only against other towns'
+        assumptions: ["The average single-family home's tax bill divided by income per capita. The share is higher in a town " +
+          "with large households, or with a high proportion of residents who have little income on Massachusetts tax " +
+          "returns, such as college students."],
         status: !ev ? "Not checked yet."
           : `Checked ${new Date(`${ev.checked}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}: ` +
-            `${ev.passed} of ${ev.links} links from DLS's report to this chart pass. DLS's own percentage matches its bill ` +
-            `over its income per capita in all ${ev.town_years.toLocaleString("en-US")} town-years. An AI wrote the checks; ` +
+            `${ev.passed} of ${ev.links} checks that trace this chart's figures back to DLS's report pass. DLS's own ` +
+            `percentage equals its bill divided by its income per capita in all ${ev.town_years.toLocaleString("en-US")} ` +
+            "town-years. An AI wrote the checks; " +
             (ev.reviewed ? `${ev.reviewed} reviewed them.` : "no person has reviewed them yet."),
         record: ev?.record,
         sources: [{ text: "DLS's average single-family tax bill report",
@@ -4950,7 +4993,16 @@ export async function startExplorer() {
       work.addEventListener("toggle", () => (billWorkOpen = work.open));
       return work;
     })()] : []));
-    fullTables.tbill = { caption: `Average single-family tax bill, ${t.name} (${lower(dollarsNote)})`, cols: [
+    // The comparison table, and with it the drawer of trend and total change cards (#274: the chart had neither)
+    const billCaption = `Average single-family tax bill, ${t.name} (${lower(dollarsNote)})`;
+    compareTable($("cmp-tbill"), billCaption, "Measure",
+      [{ label: "Average single-family tax bill", color: POP_COLOR, mark: "line", values: deflate(t.sf_bill!),
+        // A bill is per home, never per resident: the columns say $, not $/resident
+        base: c?.sf_bill ? deflate(c.sf_bill) : null }], "usd", c, { end: lastWith(deflate(t.sf_bill!)), per: "" });
+    // Both are the bill's: with the share alone on the chart, they go, as the bill's trend does
+    const fig = $("fig-tbill");
+    for (const el of fig.querySelectorAll<HTMLElement>('details.compare-view, details.totals[data-for="tbill"]')) el.hidden = axes === "share";
+    fullTables.tbill = { caption: billCaption, cols: [
       { label: "Bill", values: deflate(t.sf_bill!), fmt: usd },
       { label: "Rate per $1,000", values: t.sf_rate ?? [], fmt: (v) => `$${v.toFixed(2)}` },
       { label: "Share of income per capita", values: t.sf_bill_income ?? [], fmt: (v) => `${(v * 100).toFixed(1)}%` },
@@ -4958,14 +5010,21 @@ export async function startExplorer() {
     ] };
     return {
       panel: p8, figure: $("fig-tbill"),
-      tip: (i) => ({
-        title: `FY${years[i]}`,
-        rows: [...bills.filter((x) => x.values[i] != null)
-          .map((x) => ({ value: usd(x.values[i]!), label: x.label, color: x.color, mark: x.key === "cmp" ? "linedot" as const : "line" as const })),
-          ...(bills[0].values[i] != null ? trendRow(billTrend, i) : [])],
-        note: t.sf_rate?.[i] != null ? `${t.name}: $${t.sf_rate[i]!.toFixed(2)} per $1,000` +
-          (t.sf_bill_income?.[i] != null ? `, ${(t.sf_bill_income[i]! * 100).toFixed(1)}% of income per capita` : "") : undefined,
-      }),
+      tip: (i) => {
+        // Each line the chart draws, in its own figures: the bills in dollars, the shares in percent
+        const shares = axes === "share" ? [shareLine!, ...(drawn("tbill", "cmp", shareCmp) ? [shareCmp!] : [])] : axes === "both" ? [shareLine!] : [];
+        return {
+          title: `FY${years[i]}`,
+          rows: [...(axes === "share" ? [] : bills).filter((x) => x.values[i] != null)
+            .map((x) => ({ value: usd(x.values[i]!), label: x.key === "cmp" ? x.label : `${x.label}, tax bill`, color: x.color,
+              mark: x.key === "cmp" ? "linedot" as const : "line" as const })),
+            ...shares.filter((x) => x.values[i] != null)
+              .map((x) => ({ value: pct(x.values[i]!), label: x.key === "cmp" ? `${x.label}, ${lower(shareLabel)}` : x.label, color: x.color,
+                mark: x.key === "cmp" ? "linedot" as const : "line" as const })),
+            ...(axes !== "share" && bills[0].values[i] != null ? trendRow(billTrend, i) : [])],
+          note: t.sf_rate?.[i] != null ? `${t.name}: $${t.sf_rate[i]!.toFixed(2)} per $1,000 of assessed value` : undefined,
+        };
+      },
     };
   }
 

@@ -94,6 +94,10 @@ Custom properties on `:root` in Layout.astro:
     views, their charts' axis labels and marks, comparison and full data tables, and every map measure's legend
   - `styles BASE OUT.json` before and after a CSS change, then `compare`: every explorer element's computed style
   - `overflow BASE`: no sideways scroll on any tab at 320-1366px; `colors BASE`: each map figure in one color
+- New or rewritten explanatory copy (Show the work, a chart's subtitle or notes, help text, About the data) gets
+  `python3 ~/projects/seahag/sensors/alice.py --tighten <copy>` on the copy as rendered before it is presented, small
+  or not; its mismatch class checks that each explanation names the figure it explains (seahag steering log,
+  2026-11-15). Say when it was skipped and why
 - For a change to the data, regenerate it in the pipeline and check it there
   (~/projects/schools/ppe_report/check_explorer_data.py: `shape SITE`, `diff BEFORE AFTER`)
 - Preview the built site with `npm run preview`
