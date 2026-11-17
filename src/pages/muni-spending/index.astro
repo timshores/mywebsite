@@ -40,6 +40,8 @@ const SOURCE_FILES: { group: string; files: { file: string; holds: string; sourc
       source: "DESE, net school spending compliance summaries (FY2010 to FY2020 from the Internet Archive)", url: "https://www.doe.mass.edu/finance/chapter70/compliance.html", retrieved: "Nov 5, 2026" },
     { file: "dese_enrollment.csv", holds: "Every district's students by race and ethnicity, gender, and selected groups, each October 1 from 1991",
       source: "DESE, Enrollment: Grade, Race/Ethnicity, Gender, and Selected Populations", url: "https://educationtocareer.data.mass.gov/d/t8td-gens", retrieved: "Nov 5, 2026" },
+    { file: "dese_attendance.csv", holds: "Every district's end-of-year attendance, and the state's, for all students and 14 student groups: the attendance rate, average days absent, and four shares of students absent, FY2018 to FY2026",
+      source: "DESE, Student Attendance", url: "https://educationtocareer.data.mass.gov/d/ak6h-9k7x", retrieved: "Nov 16, 2026" },
     { file: "dese_staffing.csv", holds: "Every district's teachers and staff: counts, students per teacher, salaries, program areas, retention, race and ethnicity, gender, age, and evaluation ratings, FY2008 to FY2026 (salaries FY1997 to FY2024)",
       source: "DESE, School and District Profiles, statewide educator reports", url: "https://profiles.doe.mass.edu/statereport/#Educators", retrieved: "Nov 14, 2026" },
     { file: "nces_ma_districts.csv", holds: "The crosswalk from federal district IDs to DESE's district codes",
@@ -137,6 +139,8 @@ type Chart = {
   none?: boolean;
   /** The chart's own choice of what it shows, over its legend; the first option is the one shown */
   views?: { label: string; note: string; options: { value: string; text: string }[] };
+  /** A menu over the chart, which explorer.ts fills: whose figures it draws (the attendance chart's student groups) */
+  pick?: { id: string; label: string };
   /** A small chart under the chart, its title and legend in a row above it; box, the id of one explorer.ts shows only
    * when it has something to draw, which starts hidden */
   rating?: { title: string; legend: string; legendLabel?: string; svg: string; label: string; box?: string; hidden?: boolean;
@@ -173,6 +177,12 @@ const DISTRICT_CHARTS: Chart[] = [
     svg: "Stacked columns of students' shares by race and Hispanic or Latino origin for each fiscal year." },
   { key: "sgroups", group: "students", about: "students", title: "Students in selected groups",
     svg: "Lines of the shares of students with disabilities, English learners, low income students, and students with high needs for each fiscal year." },
+  { key: "sabs", group: "students", about: "attendance", title: "Attendance and absences",
+    pick: { id: "sabs-group", label: "Students" },
+    views: { label: "Axes", note: "Both axes first: the rate and the shares of students on the left, average days absent on the right (#276)",
+      options: [{ value: "both", text: "Both axes" }, { value: "shares", text: "Rate and shares only" }, { value: "days", text: "Days absent only" }] },
+    legend: "Attendance measures. Select one or more to show only those.",
+    svg: "Lines of the attendance rate and four shares of students absent, read on the left axis, and of average days absent, read on a second axis at the right, for each fiscal year." },
   { key: "edfte", group: "staff", about: "teachers-and-staff", title: "Teachers and staff",
     svg: "Lines of teachers and all staff, in full-time equivalents, for each fiscal year." },
   { key: "edratio", group: "staff", about: "teachers-and-staff", title: "Students per teacher",
@@ -634,7 +644,9 @@ const asFirst = (c: Chart) => (c.svg + KEYS)
             <p class="panel-sub" id={`${c.key}-sub`}></p>
             <div class="panel-work" id={`${c.key}-work`}></div>{c.none && (
               <> <p class="panel-none" id={`${c.key}-none`} hidden></p> </>
-            )}<Body {...(c.none ? { id: `${c.key}-body` } : {})}>{c.views && (
+            )}<Body {...(c.none ? { id: `${c.key}-body` } : {})}>{c.pick && (
+              <> <div class="panel-pick"><label for={c.pick.id}>{c.pick.label}</label> <select id={c.pick.id}></select> <span id={`${c.pick.id}-help`}></span></div></>
+              )}{c.views && (
               <> <Fragment set:html={`<!-- ${c.views.note} -->`} /> <div class="toggle-options panel-views"
                 id={`${c.key}-views`} role="radiogroup" aria-label={c.views.label}>{c.views.options.map((o, k) => (
                   <> <label><input type="radio" name={`${c.key}-view`} value={o.value}
@@ -940,11 +952,33 @@ const asFirst = (c: Chart) => (c.svg + KEYS)
         broader low income from FY2022; the chart keeps them apart. An average pools its districts' students.
       </p>
       <p>
+        <strong>Attendance</strong> comes from DESE's
+        <a href="https://educationtocareer.data.mass.gov/d/ak6h-9k7x">Student Attendance</a> data
+        (<a href="/muni-spending/data/districts-attendance.csv" download>CSV</a>), the end-of-year figures on its
+        school profiles, from FY2018. Each school year is labeled with the fiscal year it ends in, so the 2024-25 school year is FY2025. DESE counts students in
+        prekindergarten through grade 12 who were enrolled at least 20 days. The attendance rate is the days students
+        attended as a share of the days they were enrolled. Average days absent counts every absence, excused or
+        unexcused. Three measures are shares of students: those absent 10 or more days; those chronically absent,
+        which DESE defines as missing 10% or more of the days enrolled for any reason; and those absent 20% or more
+        of the days enrolled, which DESE reports from FY2022. The last measure is the share of students with 10 or
+        more unexcused absences. Three measures count days: average days absent, absent 10 or more days, and 10 or
+        more unexcused absences. Statewide, all three are lower in FY2020, the 2019-20 school year, than in FY2019:
+        average days absent was 5.7, down from 9.6. DESE publishes these figures without the counts of students
+        behind them, so an average weights each of its districts' figures by that district's students on October 1.
+        DESE reports each figure for 14 groups of students as well: students with disabilities, English learners, low
+        income students (from FY2022), economically disadvantaged students (through FY2021, a different measure),
+        high needs students, seven groups by race and ethnicity, and female and male students. The chart's Students
+        menu chooses a group, and the CSV has a row for each group in each district and school year. DESE withholds a group's figures where the group has
+        few students, and the menu grays out a group that has no figures for the district shown. For a group, an average
+        weights each district's figure by the students of that group in the district on October 1. DESE's file also
+        has each figure for the state as a whole and as of each March, which the explorer doesn't use.
+      </p>
+      <p>
         <strong>Teachers and staff</strong> come from the statewide educator reports behind DESE's
         <a href="https://profiles.doe.mass.edu/statereport/#Educators">School and District Profiles</a>
         (<a href="/muni-spending/data/districts-staff.csv" download>CSV</a>): the Teacher Data Report, Teacher
         Salaries, Teacher by Program Area, Staffing Retention Rates, Staffing Data by Race/Ethnicity and Gender,
-        Educators by Age Groups, and Educator Evaluation Data. Each school year is shown at its fiscal year. Counts are
+        Educators by Age Groups, and Educator Evaluation Data. Each school year is labeled with the fiscal year it ends in, so the 2024-25 school year is FY2025. Counts are
         full-time equivalents, from FY2008. Teachers are the staff DESE classes as teachers; a district's own budget
         may group its staff differently, so its count of teaching positions can be larger. Students per teacher is
         DESE's own figure, October 1 enrollment over teachers. The average teacher salary is the salaries a district

@@ -861,6 +861,32 @@ html.modal-open {
 }
 
 /* A chart's own choice of what it shows, under its description */
+.explorer .panel-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.explorer .panel-pick option:disabled {
+  color: #a39f94;
+}
+
+.explorer .panel-pick select {
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .explorer .panel-views {
   width: fit-content;
   margin: 0.55rem 0 0.35rem;
@@ -1354,6 +1380,8 @@ html.modal-open {
 /* Its charts run edge to edge, their rows' shading meeting the section's sides */
 .explorer .chart-group .group-body {
   --row-base: var(--group-tint);
+  /* A stronger shade than the paper's rows: 4% of ink didn't show against a section's color (#277) */
+  --row-shade: 9%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: 0.5rem var(--row-pad);
@@ -1368,6 +1396,7 @@ html.modal-open {
      section's color in a section. A row's padding comes out of the margin beside it, so the chart keeps the
      column's width and lines up with the tiles above */
   --row-base: var(--paper);
+  --row-shade: 4%;
   --row-pad: 0.9rem;
   display: grid;
   /* minmax(0, …) so a wide open table scrolls inside its box instead of
@@ -1397,8 +1426,13 @@ html.modal-open {
 /* The rows count only the charts shown, so the shading alternates however many a district or town has. The
    shaded row's --surface is its shade, so what the chart draws in the surface color matches it */
 .explorer .panel:nth-child(even of .panel:not([hidden])) {
-  --surface: color-mix(in srgb, var(--row-base) 96%, var(--ink));
+  --surface: color-mix(in srgb, var(--row-base) calc(100% - var(--row-shade)), var(--ink));
   background: var(--surface);
+}
+
+/* In a section, a line in the section's border color between each chart and the next one shown (#277) */
+.explorer .chart-group .panel:not([hidden]) ~ .panel:not([hidden]) {
+  border-top: 1px solid var(--group-line);
 }
 
 .explorer .panel h3 {

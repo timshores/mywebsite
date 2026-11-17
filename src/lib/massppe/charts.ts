@@ -164,6 +164,8 @@ interface Frame {
   /** A second measure on its own scale, read on an axis at the right (lines only; Tim likes dual axes, #274, and a
    * chart that has one lets the reader turn either axis off). Not drawn with only the trends shown */
   right?: RightAxis;
+  /** The figure at each line's end in its line's color, where several lines' figures stack at the right (#277) */
+  endColors?: boolean;
 }
 
 export interface RightAxis {
@@ -174,6 +176,8 @@ export interface RightAxis {
   endFmt: (v: number) => string;
   title: string;
   titleShort?: string;
+  /** The width its ticks' figures take, where they're short and the end figures long (default RIGHT_ROOM) */
+  tickRoom?: number;
 }
 
 const MARGIN = { top: 18, right: 64, bottom: 30, left: 80 };
@@ -599,7 +603,7 @@ export function lines(
   }
   if (frame.trendsOnly) trendLabels(svg, ax, trends);
   const g = svgEl("g", { class: "lines" }, svg);
-  const ends: { y: number; text: string }[] = [];
+  const ends: { y: number; text: string; color: string; cmp: boolean }[] = [];
   for (const s of series) {
     if (!s.values.some((v) => v != null)) continue;
     const sg = svgEl("g", { "data-key": lineKey(s.key) }, g);
@@ -614,7 +618,7 @@ export function lines(
     if (last) {
       const [v, i] = last;
       svgEl("circle", { cx: ax.x(i), cy: ax.y(v!), r: 4, fill: s.dot ?? s.color, class: "dot", ...(s.dot ? { stroke: s.color, "stroke-width": 1.25 } : {}) }, sg);
-      if (i === frame.years.length - 1) ends.push({ y: ax.y(v!), text: endFmt(v!) });
+      if (i === frame.years.length - 1) ends.push({ y: ax.y(v!), text: endFmt(v!), color: s.color, cmp: s.key.startsWith("cmp") });
     }
   }
   // The second measure, on its own scale: its figures beside the plot's right edge, its name along the chart's right
@@ -641,26 +645,29 @@ export function lines(
       svgEl("path", { d: linePath(rAx, s.values), stroke: s.color, class: "series-line", ...(s.dash ? { "stroke-dasharray": s.dash } : {}) }, sg);
       if (s.key.startsWith("cmp")) {
         s.values.forEach((v, i) => {
-          if (v != null) svgEl("circle", { cx: rAx.x(i), cy: rAx.y(v), r: 3, fill: s.color, class: "dot" }, sg);
+          if (v != null) svgEl("circle", { cx: rAx.x(i), cy: rAx.y(v), r: s.dot ? 3.5 : 3, fill: s.dot ?? s.color, class: "dot",
+            ...(s.dot ? { stroke: s.color, "stroke-width": 1.25 } : {}) }, sg);
         });
       }
       const last = s.values.map((v, i) => [v, i] as const).filter(([v]) => v != null).pop();
       if (last) {
         const [v, i] = last;
-        svgEl("circle", { cx: rAx.x(i), cy: rAx.y(v!), r: 4, fill: s.color, class: "dot" }, sg);
-        if (i === frame.years.length - 1) ends.push({ y: rAx.y(v!), text: right.endFmt(v!) });
+        svgEl("circle", { cx: rAx.x(i), cy: rAx.y(v!), r: 4, fill: s.dot ?? s.color, class: "dot", ...(s.dot ? { stroke: s.color, "stroke-width": 1.25 } : {}) }, sg);
+        if (i === frame.years.length - 1) ends.push({ y: rAx.y(v!), text: right.endFmt(v!), color: s.color, cmp: s.key.startsWith("cmp") });
       }
     }
   }
   // End labels: keep one from any pair closer than a line of text. With an axis at the right they sit past its
   // figures, and a narrow chart has no room for them
-  ends.sort((a, b) => a.y - b.y);
-  let lastY = -Infinity;
+  // With each figure in its line's color (endColors), the chart's own lines keep theirs before a comparison's (#277)
+  ends.sort((a, b) => (frame.endColors ? Number(a.cmp) - Number(b.cmp) : 0) || a.y - b.y);
+  const placed: number[] = [];
   for (const e of right && frame.width < 520 ? [] : ends) {
-    if (e.y - lastY < 14) continue;
-    const t = svgEl("text", { x: MARGIN.left + ax.plotW + (right ? RIGHT_ROOM - 2 : 10), y: e.y, dy: "0.32em", class: "end-label" }, svg);
+    if (placed.some((y) => Math.abs(e.y - y) < 14)) continue;
+    placed.push(e.y);
+    const t = svgEl("text", { x: MARGIN.left + ax.plotW + (right ? (right.tickRoom ?? RIGHT_ROOM) - 2 : 10), y: e.y, dy: "0.32em", class: "end-label",
+      ...(frame.endColors ? { style: `fill: ${e.color}; font-weight: 700` } : {}) }, svg);
     t.textContent = e.text;
-    lastY = e.y;
   }
   const hoverDots = svgEl("g", { class: "hover-dots" }, svg);
   hoverLayer(svg, ax, onHover);

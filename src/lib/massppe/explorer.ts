@@ -94,6 +94,16 @@ interface Entity {
   /** Students on October 1, from DESE's enrollment: by race and ethnicity and in selected groups, in percent of all
    * students (an average's pooled), and the students of its average district */
   students?: { total: Values; race: Record<(typeof RACE_SERIES)[number]["key"], Values>; groups: Record<StudentGroup, Values> };
+  /** Attendance over each school year, from DESE (attendance_fields): the rate and the shares of students absent in
+   * percent, and average days absent. An average's are weighted by its districts' students */
+  attendance?: Record<AttendKey, Values>;
+  /** DESE's student groups it has attendance for (ATTEND_GROUPS' keys); their figures load from a file of their own */
+  attendance_groups?: string[];
+  /** Each measure's highest figure in any year, for all students or any group: the chart's scale, so it holds
+   * still from one group to the next (#280) */
+  attendance_max?: Partial<Record<AttendKey, number>>;
+  /** The newest year's attendance, a year past the axis */
+  attendance_next?: { fy: number } & Partial<Record<AttendKey, number>>;
   /** Teachers and staff, from DESE's educator reports (staff_fields): teachers and all staff in FTE (an average's
    * per district), students per teacher, the average teacher salary, and shares in percent */
   staff?: { teachers: Values; all: Values; ratio: Values; salary: Values; rated: Values;
@@ -238,7 +248,7 @@ const BREAK_NAMES: [Breaks, string][] = [["none", "None"], ["2015", "At 2015"], 
 const HOME = "leverett";
 /** Every chart, by its key: its figure is #fig-<key>, its drawing #svg-<key> (#237: the one list of them) */
 const PANELS = ["ppe", "sped", "enroll", "ood", "nss", "rev", "tspend", "trev", "tres", "tfc", "tlevy", "tbill", "tdebt", "tcap",
-  "tval", "tpar", "teqv", "tpop", "tage", "trace", "tsex", "tdis", "nssb", "srace", "sgroups",
+  "tval", "tpar", "teqv", "tpop", "tage", "trace", "tsex", "tdis", "nssb", "srace", "sgroups", "sabs",
   "edfte", "edratio", "edsal", "edprog", "edkeep", "edrace", "edage", "edeval"] as const;
 /** The teachers and staff charts, in the order drawn (#269) */
 const STAFF_PANELS = ["edfte", "edratio", "edsal", "edprog", "edkeep", "edrace", "edage", "edeval"] as const;
@@ -351,6 +361,42 @@ const STUDENT_GROUPS = [
   { key: "high_needs", label: "High needs", what: "high needs", color: BLUE },
 ] as const;
 type StudentGroup = (typeof STUDENT_GROUPS)[number]["key"];
+// Attendance and absences (#276): six measures on one chart. Five are percentages, read on the left axis; average
+// days absent has its own axis at the right. Green for attending; the shares absent run warm, the stricter the redder
+const ATTEND_SERIES = [
+  { key: "rate", label: "Attendance rate", what: "attendance rate", color: GREEN },
+  { key: "abs10", label: "Absent 10 or more days", what: "absent 10 or more days", color: AMBER },
+  { key: "chronic", label: "Chronically absent (10% or more of days)", what: "chronically absent", color: RED },
+  { key: "chronic20", label: "Absent 20% or more of days", what: "absent 20% or more of days", color: PINK },
+  { key: "unexcused", label: "10 or more unexcused absences", what: "10 or more unexcused absences", color: VIOLET },
+  { key: "days", label: "Average days absent", what: "average days absent", color: BLUE },
+] as const;
+type AttendKey = (typeof ATTEND_SERIES)[number]["key"];
+// DESE's student groups in its attendance file (#278), as the chart's Students menu lists them: each one's name in
+// the menu, and the words for it in a sentence
+const ATTEND_GROUPS: { head: string; groups: { key: string; label: string; phrase: string }[] }[] = [
+  { head: "Selected groups", groups: [
+    { key: "swd", label: "Students with disabilities", phrase: "students with disabilities" },
+    { key: "el", label: "English learners", phrase: "English learners" },
+    { key: "low_income", label: "Low income students (from FY2022)", phrase: "low income students" },
+    { key: "econ", label: "Economically disadvantaged students (through FY2021)", phrase: "economically disadvantaged students" },
+    { key: "high_needs", label: "High needs students", phrase: "high needs students" },
+  ] },
+  { head: "Race and ethnicity", groups: [
+    { key: "aian", label: "American Indian or Alaska Native students", phrase: "American Indian or Alaska Native students" },
+    { key: "asian", label: "Asian students", phrase: "Asian students" },
+    { key: "black", label: "Black or African American students", phrase: "Black or African American students" },
+    { key: "hispanic", label: "Hispanic or Latino students", phrase: "Hispanic or Latino students" },
+    { key: "multi", label: "Multiracial students, not Hispanic or Latino", phrase: "multiracial students who aren't Hispanic or Latino" },
+    { key: "nhpi", label: "Native Hawaiian or Other Pacific Islander students", phrase: "Native Hawaiian or Other Pacific Islander students" },
+    { key: "white", label: "White students", phrase: "White students" },
+  ] },
+  { head: "Gender", groups: [
+    { key: "female", label: "Female students", phrase: "female students" },
+    { key: "male", label: "Male students", phrase: "male students" },
+  ] },
+];
+type AttendFile = { years: number[]; entities: { id: string; groups: Record<string, Partial<Record<AttendKey, Val[]>>> }[] };
 // Budgeted and actual net school spending: the budget orange, the spending blue, the state's minimum a dotted gray
 const BUDGET_COLOR = ORANGE;
 const ACTUAL_COLOR = BLUE;
@@ -1536,6 +1582,14 @@ export async function startExplorer() {
   const histById = new Map<string, HistRec>();
   const histFiles = import.meta.glob<{ default: { entities: HistRec[] } }>("../../data/massppe/districts-history/*.json");
   const histLoaded = new Set<string>();
+  // Attendance by student group (#278), a region at a time, the first time the attendance chart's Students menu picks
+  // a group: each district's or average's figures over the attendance file's own years
+  const attById = new Map<string, Record<string, Partial<Record<AttendKey, Val[]>>>>();
+  const attFiles = import.meta.glob<{ default: AttendFile }>("../../data/massppe/districts-attendance/*.json");
+  const attLoaded = new Set<string>();
+  let attYears: number[] = [];
+  /** The group the attendance chart shows: "all", or one of ATTEND_GROUPS' keys */
+  let absGroup = "all";
   const isFormer = (id: string | null | undefined) => !!(id && listed.get(id)?.former);
   /** A former district whose figures all come before the explorer's own years */
   const earlyOnly = (id: string | null | undefined) => !!(id && (listed.get(id)?.former?.last ?? Infinity) < meta.start);
@@ -1543,7 +1597,14 @@ export async function startExplorer() {
     const want = ids.filter((id): id is string => !!id && listed.has(id));
     const chunks = new Set(want.filter((id) => !isFormer(id)).map((id) => listed.get(id)!.chunk));
     const hist = new Set(H ? want.filter((id) => isFormer(id) || state.hist === "on").map((id) => listed.get(id)!.chunk) : []);
+    const att = new Set(absGroup === "all" ? [] : want.filter((id) => !isFormer(id)).map((id) => listed.get(id)!.chunk));
     await Promise.all([
+      ...[...att].filter((c) => !attLoaded.has(c)).map(async (c) => {
+        const file = (await attFiles[`../../data/massppe/districts-attendance/${c}.json`]()).default;
+        attYears = file.years;
+        file.entities.forEach((x) => attById.set(x.id, x.groups));
+        attLoaded.add(c);
+      }),
       ...[...chunks].filter((c) => !loaded.has(c)).map(async (c) => {
         const file = (await districtFiles[`../../data/massppe/districts/${c}.json`]()).default;
         file.entities.forEach((e) => byId.set(e.id, e));
@@ -1750,6 +1811,8 @@ export async function startExplorer() {
   let popView: "rate" | "people" = "rate";
   /** The tax bill chart's axes (#274): both, the bill alone, or its share of income per capita alone */
   let billAxes: "both" | "bill" | "share" = "both";
+  /** The attendance chart's axes (#276): both, the rate and shares alone, or average days absent alone */
+  let absAxes: "both" | "shares" | "days" = "both";
   // What was last written, so a redraw that changes nothing writes nothing (#237: every render wrote)
   let written = "";
   function remember() {
@@ -2025,6 +2088,16 @@ export async function startExplorer() {
     billAxes = r.value === "bill" ? "bill" : r.value === "share" ? "share" : "both";
     render();
   }));
+  document.querySelectorAll<HTMLInputElement>('input[name="sabs-view"]').forEach((r) => r.addEventListener("change", () => {
+    if (!r.checked) return;
+    absAxes = r.value === "shares" ? "shares" : r.value === "days" ? "days" : "both";
+    render();
+  }));
+  // The attendance chart's Students menu: a group's figures load, then the chart draws
+  $<HTMLSelectElement>("sabs-group").addEventListener("change", (ev) => {
+    absGroup = (ev.target as HTMLSelectElement).value;
+    void refresh();
+  });
   /** A dial in the Detail dial's look; the page's styles are scoped to its own markup, so it borrows that dial's scope */
   function dialButton(label: string): HTMLButtonElement {
     const b = document.createElement("button");
@@ -3430,8 +3503,9 @@ export async function startExplorer() {
       frame: (height, yTitle, yTitleShort) => ({ width, height, years, yTitle, yTitleShort }) };
     // Drawn in the order they always were, and listed for the hover as they always were
     const ppe = ppePanel(ctx), ood = oodPanel(ctx), enroll = enrollPanel(ctx), nss = nssPanel(ctx), nssb = nssbPanel(ctx),
-      rev = revPanel(ctx), sped = spedPanel(ctx), [srace, sgroups] = studentPanels(ctx), staff = staffPanels(ctx);
-    panels = entries([ppe, enroll, nss, rev, ood, nssb, srace, sgroups, sped, ...staff]);
+      rev = revPanel(ctx), sped = spedPanel(ctx), [srace, sgroups] = studentPanels(ctx), sabs = attendancePanel(ctx),
+      staff = staffPanels(ctx);
+    panels = entries([ppe, enroll, nss, rev, ood, nssb, srace, sgroups, sabs, sped, ...staff]);
     chartGroups();
     if (hovered != null) setHover(null, null);
   }
@@ -3915,7 +3989,7 @@ export async function startExplorer() {
     const cSt = c?.students ?? null;
     const whose = e.kind === "district" ? `${e.name}'s` : "its districts'";
     const studentsLabel = e.kind === "district" ? "Students" : "Students, average per district";
-    const yearsNote = `Each school year sits at its fiscal year: October 1, ${meta.latest - 1}, at FY${meta.latest}.`;
+    const yearsNote = `The chart labels each school year with the fiscal year it ends in: the count of students on October 1, ${meta.latest - 1}, is labeled FY${meta.latest}.`;
     const sAt = lastAt(st.total);
 
     // By race and ethnicity
@@ -3988,6 +4062,134 @@ export async function startExplorer() {
     return [{ panel: sr.panel, figure: $("fig-srace"), tip: sraceTip }, { panel: p9, figure: $("fig-sgroups"), tip: sgroupsTip }];
   }
 
+  /** Attendance and absences over each school year, from DESE (#276): every measure on one chart. The rate and the
+   * shares of students are percentages on the left axis, and average days absent has an axis of its own at the right.
+   * The legend picks the measures shown, and the Axes choice turns either axis off (Tim, #274) */
+  function attendancePanel(ctx: DistrictCtx): PanelEntry | null {
+    const { e, c, cName, width, frame } = ctx;
+    $("fig-sabs").hidden = !e.attendance;
+    if (!e.attendance) {
+      delete fullTables.sabs;
+      return null;
+    }
+    const district = e.kind === "district";
+    // The Students menu: all students, then the groups DESE reports for this district or average. A group picked
+    // that this one doesn't have shows all students
+    // Every group is listed; one DESE reports nothing for here is grayed out and can't be picked (#279)
+    const has = new Set(e.attendance_groups ?? []);
+    const offered = ATTEND_GROUPS.map((s) => ({ ...s, groups: s.groups.filter((g) => has.has(g.key)) })).filter((s) => s.groups.length);
+    const menu = $<HTMLSelectElement>("sabs-group");
+    const listedNow = `${e.name}: ${[...has].join(" ")}`;
+    if (menu.dataset.groups !== listedNow) {
+      menu.dataset.groups = listedNow;
+      const option = (value: string, text: string, disabled = false) =>
+        Object.assign(document.createElement("option"), { value, textContent: text, disabled });
+      menu.replaceChildren(option("all", "All students"), ...ATTEND_GROUPS.map((s) => {
+        const og = document.createElement("optgroup");
+        og.label = s.head;
+        og.append(...s.groups.map((g) => option(g.key, g.label, !has.has(g.key))));
+        return og;
+      }));
+      $("sabs-group-help").replaceChildren(helpTip(`A group shown in gray has no attendance figures for ${district ? e.name : "these districts"}. ` +
+        "DESE withholds a group's figures where the group has few students, and it reports nothing for a group with " +
+        "no students."));
+    }
+    const mine = attById.get(e.id)?.[absGroup];
+    const group = mine ? offered.flatMap((s) => s.groups).find((g) => g.key === absGroup) ?? null : null;
+    menu.value = group ? group.key : "all";
+    /** A group's figures, which run over the attendance file's years, at the chart's years */
+    const onYears = (g: Partial<Record<AttendKey, Val[]>>): Record<AttendKey, Values> => Object.fromEntries(ATTEND_SERIES.map((q) =>
+      [q.key, years.map((y) => g[q.key]?.[attYears.indexOf(y)] ?? null)])) as Record<AttendKey, Values>;
+    const at = group ? onYears(mine!) : e.attendance;
+    const theirs = group && c ? attById.get(c.id)?.[group.key] : null;
+    const cAt = group ? (theirs ? onYears(theirs) : null) : c?.attendance ?? null;
+    const daysFmt = (v: number) => `${v.toFixed(1)} days`;
+    const fmtOf = (key: string) => (key === "days" || key === "cmp:days" ? daysFmt : pctFmt);
+    const every = ATTEND_SERIES.map((q) => ({ ...q, values: at[q.key] ?? nulls(years.length) }));
+    const hasDays = every.some((x) => x.key === "days" && hasLine(x));
+    const hasShares = every.some((x) => x.key !== "days" && hasLine(x));
+    const axes = hasDays && hasShares ? absAxes : hasDays ? "days" : "shares";
+    $("sabs-views").hidden = !(hasDays && hasShares);
+    document.querySelectorAll<HTMLInputElement>('input[name="sabs-view"]').forEach((r) => (r.checked = r.value === axes));
+    // The measures on the axes shown, then the legend's picks among them, as measureLines makes them
+    const onAxes = every.filter((x) => hasLine(x) && (axes === "both" || (x.key === "days") === (axes === "days")));
+    const picked = onAxes.length > 1 ? visible(onAxes, "sabs") : onAxes;
+    const shown = picked.length ? picked : onAxes;
+    // Both kinds shown: days absent goes to the right axis, with no trend line, which would be on the left's scale
+    const dual = shown.some((x) => x.key === "days") && shown.some((x) => x.key !== "days");
+    const daysOnly = shown.every((x) => x.key === "days");
+    const own: Measure[] = onAxes.map((x) => ({ ...x, ...(dual && x.key === "days" ? { trend: false as const } : {}) }));
+    const fmt = daysOnly ? daysFmt : points;
+    const m = measureLines("sabs", own, cAt ? (x) => cAt[x.key as AttendKey] : null,
+      { own: e.name, cmp: cName, cmpLabel: (x) => `${cName}, ${x.what}`, cmpEntry: cName }, fmt);
+    const isDays = (x: Series) => x.key === "days" || x.key === "cmp:days";
+    const left = dual ? m.lines.filter((x) => !isDays(x)) : m.lines;
+    const right = dual ? m.lines.filter(isDays) : [];
+    // Each axis holds the measures shown at their highest for any group of students, here and in the comparison
+    // (attendance_max), so the scale is the same whichever group the Students menu shows (#280)
+    const top = (pick: (x: Series) => boolean) => Math.max(0, ...m.shown.filter(pick).flatMap((x) =>
+      [e.attendance_max?.[x.key as AttendKey] ?? 0, c?.attendance_max?.[x.key as AttendKey] ?? 0, ...(e.attendance_max ? [] : x.values.map((v) => v ?? 0))]));
+    const dayTicks = niceTicks(Math.max(4, top(isDays) * 1.06), 4);
+    const shareTop = top((x) => !isDays(x));
+    const shareTicks = m.shown.some((x) => x.key === "rate") ? [0, 25, 50, 75, 100] : niceTicks(Math.max(m.one ? 1 : 10, shareTop * 1.06), 4);
+    const dayTick = (v: number) => String(v);
+    // The newest year, a year past the axis: all students' from the entity, a group's from its own figures
+    const nextAt = attYears.indexOf(meta.latest + 1);
+    const nx: Entity["attendance_next"] = !group ? e.attendance_next : nextAt < 0 ? undefined : { fy: meta.latest + 1,
+      ...Object.fromEntries(ATTEND_SERIES.flatMap((q) => ((v) => (v == null ? [] : [[q.key, v]]))(mine![q.key]?.[nextAt]))) };
+    const whose = district ? `${e.name}'s` : "its districts'";
+    const latest = nx ? [
+      nx.rate != null ? `${group ? "their" : "the"} attendance rate was ${pctFmt(nx.rate)}` : "",
+      nx.chronic != null ? `${nx.chronic === 0 ? (group ? "none" : "no") : pctFmt(nx.chronic)}${group ? " of them" : nx.chronic === 0 ? " students" : " of students"} were chronically absent` : "",
+      nx.days != null ? `${group ? "they" : "students"} were absent ${nx.days.toFixed(1)} days on average` : ""].filter(Boolean) : [];
+    $("sabs-sub").replaceChildren(`Attendance and absences of ${whose} ${group ? group.phrase : "students"} over each school year, from DESE.` +
+      (group && c ? (cAt ? ` The comparison, ${cName}, is drawn for the same group of students.` : ` DESE reports no figures for this group in the comparison, ${cName}.`) : "") +
+      (dual ? " Average days absent is read on the right axis, and the other measures are read on the left axis." : "") +
+      (nx && latest.length ? ` In ${nx.fy - 1}-${String(nx.fy).slice(2)} (FY${nx.fy}), ${andList(latest)}.` : "") +
+      (m.fitted ? " Scale fitted to the selection." : "") + " ",
+      helpTip("Attendance rate: the days students attended, as a share of the days they were enrolled.\n\n" +
+        "Absent 10 or more days: the share of students who were absent at least 10 days in the school year.\n\n" +
+        "Chronically absent: the share of students who were absent 10% or more of the days they were enrolled, which is " +
+        "18 days of a 180-day year. DESE counts every absence toward it, excused or unexcused.\n\n" +
+        "Absent 20% or more of days: the share of students who were absent 20% or more of the days they were " +
+        "enrolled. DESE reports it from FY2022.\n\n" +
+        "10 or more unexcused absences: the share of students with at least 10 absences recorded as unexcused.\n\n" +
+        "Average days absent: the days absent for each student, excused or unexcused, averaged over all students.\n\n" +
+        "DESE counts students in prekindergarten through grade 12 who were enrolled at least 20 days. Three measures " +
+        "count days: average days absent, absent 10 or more days, and 10 or more unexcused absences. Statewide, all " +
+        "three are lower in FY2020, the 2019-20 school year, than in FY2019: average days absent was 5.7, down from 9.6." +
+        (district && c?.kind !== "average" ? "" : " An average of districts weights each district's figure by that district's students on October 1" +
+          (offered.length ? ", or for a group of students, by the students of that group in the district on October 1." : ".")) +
+        (offered.length ? "\n\nThe Students menu: DESE reports the same measures for groups of students. It withholds a group's " +
+          `figures where the group has few students, so the menu grays out a group that has no figures for ${district ? e.name : "these districts"}. ` +
+          "DESE defines low income students and economically disadvantaged students differently, so the menu keeps the two groups apart." : "") +
+        "\n\nThe chart labels each school year with the fiscal year it ends in: the 2024-25 school year is FY2025. DESE's attendance file begins in FY2018."));
+    const panel = lines($("svg-sabs") as unknown as SVGSVGElement,
+      { ...(daysOnly ? frame(width < 520 ? 260 : 300, "Average days absent", "Days absent") : frame(width < 520 ? 260 : 300, "Percent")),
+        trendsOnly: m.only, endColors: true,
+        right: dual && right.length ? { series: right, ticks: dayTicks, fmt: dayTick, endFmt: daysFmt,
+          title: "Average days absent", titleShort: "Days absent", tickRoom: 30 } : undefined },
+      left, daysOnly ? dayTicks : shareTicks, daysOnly ? dayTick : (v) => `${v}%`, daysOnly ? daysFmt : pctFmt,
+      setHover, false, m.trends);
+    legend($("legend-sabs"), m.legend.map((it) => (dual && it.key === "days" ? { ...it, label: `${it.label} (right axis)` } : it)), "sabs");
+    fullTables.sabs = { caption: `Attendance and absences, ${e.name}, ${group ? group.phrase : "all students"}, in percent and in days`, cols: [
+      ...every.filter(hasLine).map((x) => ({ label: x.label, values: x.values, fmt: fmtOf(x.key) })),
+      ...(cAt ? ATTEND_SERIES.filter((q) => cAt[q.key]?.some((v) => v != null))
+        .map((q) => ({ label: `${cName}, ${q.what}`, values: cAt[q.key], fmt: fmtOf(q.key) })) : []),
+    ] };
+    const tip = (i: number): TipContent => {
+      const rows: TipRow[] = [
+        ...m.shown.filter((x) => x.values[i] != null).map((x) => ({ value: fmtOf(x.key)(x.values[i]!), label: x.label, color: x.color, mark: "line" as const })),
+        ...trendRow(m.one ? m.trend : null, i, daysOnly ? daysFmt : pctFmt, fmt),
+        ...(hiddenLines.sabs.has("cmp") ? [] : m.cmpShown.filter((x) => x.values[i] != null)
+          .map((x) => ({ value: fmtOf(m.one ? m.one.key : x.key)(x.values[i]!), label: x.label, color: COMPARE_COLOR, mark: "linedot" as const }))),
+      ];
+      return { title: `FY${years[i]}`, rows: rows.length ? rows : [{ value: "–", label: "No attendance reported" }],
+        note: rows.length ? `School year ${years[i] - 1}-${String(years[i]).slice(2)}` : undefined };
+    };
+    return { panel, figure: $("fig-sabs"), tip };
+  }
+
   /** Teachers and staff, from DESE's educator reports (#269): three charts of one measure or two, four of shares, and
    * one of selected shares. One source, as the students' charts; nulls where DESE reports none */
   function staffPanels(ctx: DistrictCtx): PanelEntry[] {
@@ -4002,7 +4204,7 @@ export async function startExplorer() {
     const district = e.kind === "district";
     const whose = district ? `${e.name}'s` : "its districts'";
     const per = district ? "" : ", average per district";
-    const yearsNote = "Each school year sits at its fiscal year: 2024-25 at FY2025. DESE's reports begin in FY2008; " +
+    const yearsNote = "The chart labels each school year with the fiscal year it ends in: the 2024-25 school year is FY2025. DESE's reports begin in FY2008; " +
       "teacher salaries are published a year or more later than the rest.";
     const one = (v: number) => v.toFixed(1);
     const none = (i: number): TipContent => ({ title: `FY${years[i]}`, rows: [{ value: "–", label: "Nothing reported" }] });
@@ -5129,9 +5331,9 @@ export async function startExplorer() {
     const lAt = lab ? lastAt(lab.rate) : -1;
     const whose = t.kind === "town" ? `${t.name}'s` : "these towns'";
     const laborHelp = "The labor force is the residents 16 and older who are working or looking for work, and the employed " +
-      "those working, wherever their jobs are: the state's annual averages for each calendar year, from the Bureau of Labor " +
-      "Statistics' local area estimates, through the latest year DLS publishes. Each year sits at the fiscal year whose " +
-      "July 1 population estimate falls in its middle: 2022 at FY2023. The unemployment rate is the share of the labor " +
+      "are those working, wherever their jobs are: the state's annual averages for each calendar year, from the Bureau of Labor " +
+      "Statistics' local area estimates, through the latest year DLS publishes. The chart labels each calendar year " +
+      "with the fiscal year that begins in the middle of it, on July 1: calendar year 2022 is FY2023. The unemployment rate is the share of the labor " +
       "force out of work.";
     $("tpop-sub").replaceChildren(rateView
       ? `The share of ${whose} labor force out of work each year.` +
@@ -5234,7 +5436,7 @@ export async function startExplorer() {
       const between = (i: number): TipContent => {
         const before = [...releases].reverse().find((fy) => fy < years[i]);
         const after = releases.find((fy) => fy > years[i]);
-        if (before == null || after == null) return { title: `FY${years[i]}`, rows: [{ value: "–", label: `The estimates sit at FY${releases.join(", FY")}` }] };
+        if (before == null || after == null) return { title: `FY${years[i]}`, rows: [{ value: "–", label: `The estimates are shown at FY${releases.join(", FY")}` }] };
         const [p0, p1] = [years.indexOf(before), years.indexOf(after)];
         const rows = p.shown.filter((x) => x.values[p0] != null && x.values[p1] != null).reverse()
           .map((x) => ({ value: `${pctFmt(x.values[p0]!)} → ${pctFmt(x.values[p1]!)}`, color: x.color, mark: "rect" as const,
