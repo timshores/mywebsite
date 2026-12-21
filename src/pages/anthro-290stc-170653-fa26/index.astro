@@ -1,0 +1,291 @@
+---
+// Unlisted page for Tim's Anthropology 290STC final project (fall 2026). Nothing on the site links here, and
+// search engines are asked not to index it. The three videos are not in the repo, being far too big for git:
+// they are uploaded by hand to this page's folder on the server, beside index.html, and the FTP deploy leaves
+// files it did not upload alone. The paper is the background paper draft of 2026-12-19, its notes to Tim removed.
+const base = "/anthro-290stc-170653-fa26";
+const videos = [
+  { id: "full", label: "48 minutes", file: "is-ai-like-life-full.mp4" },
+  { id: "fifteen", label: "15 minutes", file: "is-ai-like-life-15-min.mp4" },
+  { id: "four", label: "4 minutes", file: "is-ai-like-life-4-min.mp4" },
+];
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="description" content="Tim Shores, Anthropology 290STC final project: a forest walk on whether AI is like life, and the paper behind it.">
+    <title>Is AI like life? | Tim Shores</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Karla:ital,wght@0,400..700;1,400..700&family=Besley:wght@400..700&display=swap"
+      rel="stylesheet"
+    >
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="course">Anthropology 290STC, Anthropology of AI, Fall 2026</p>
+        <h1>Is AI like life?</h1>
+        <p class="byline">Tim Shores<br>Final project: ethnography of &ldquo;AI&rdquo;</p>
+        <p class="intro">One walk in the woods at three lengths, with the paper below.</p>
+      </header>
+
+      <div class="videos">
+        {videos.map((v) => (
+          <figure>
+            <h2 id={`video-${v.id}`}>{v.label}</h2>
+            <video
+              controls
+              playsinline
+              preload="metadata"
+              width="720"
+              height="1280"
+              poster={`${base}/poster.jpg`}
+              aria-labelledby={`video-${v.id}`}
+            >
+              <source src={`${base}/${v.file}`} type="video/mp4">
+              <a href={`${base}/${v.file}`}>Download this video</a>
+            </video>
+          </figure>
+        ))}
+      </div>
+
+      <section class="paper" aria-labelledby="paper">
+        <h2 id="paper">Paper</h2>
+      <h3 id="the-question">The question</h3>
+      <p>In my Week 1 letter I wrote that the “artificial” part of AI isn’t very useful if we can’t come up with a coherent definition of “intelligence.” In December I wrote that this debate is the wrong place to start, and that I’d rather ask what AI is like. The word “intelligence” was picked for a 1956 summer workshop at Dartmouth, and seventy years later the term still has us asking whether a global computer network has a psychology like our own. I think AI is a new enough way of processing information that we lack firm ground to say what it is like. That leaves room to try out other comparisons.</p>
+      <p>My own comparison is to a living ecosystem. Chatbots and other applications come and go like flowers and earthworms, while the networked layers of machines and data beneath them last a long time. We talk to the flower and think we speak to the soil.</p>
+      <p>I wanted to test that comparison on people who know living systems far better than I do. My central question was: How do people of Western Massachusetts who work with land and living systems make sense of what AI is like? I had three sub-questions.</p>
+      <ol type="1">
+      <li>How do they use AI in their work, if at all, and what, if anything, changes about how they explain that work?</li>
+      <li>What, if anything, do they compare AI to, and where does each comparison come from?</li>
+      <li>What connections, if any, do they draw between living systems and AI?</li>
+      </ol>
+      <p>I bring forty years with computer hardware and software and six years of participation in land use planning.</p>
+      <h3 id="who-i-talked-to">Who I talked to</h3>
+      <p>I asked four people who work with land for a conversation. Two said yes. Two did not answer before this paper was due. I’m reporting that because it limits what I can say. Two conversations cannot stand for “people of Western Massachusetts who work with land and living systems.” They can tell me how my question landed with two people.</p>
+      <p>Greg is a landscape architect. Tom is a conservation planner and manager for a city.</p>
+      <p>Each conversation centered on the person’s work and profession.</p>
+      <p>I also have to count myself as a source. The ecosystem comparison is mine.</p>
+      <h3 id="what-i-heard">What I heard</h3>
+      <p><strong>The question produced curiosity and some confusion.</strong> The question “Is AI like life?” seemed to stimulate curiosity in Greg and Tom, and a bit of confusion.</p>
+      <p><strong>They use AI differently.</strong> Greg uses AI at work more than Tom does. Tom uses AI in his personal life and hasn’t seen much use for it at work.</p>
+      <p><strong>Neither of them expressed much anxiety about AI.</strong> This held even when we talked about the impacts on land. Tom did have one concern, and it was specific. He is concerned about the power grid and about the economics of power utilities. His concern was about infrastructure and money.</p>
+      <p><strong>Both of them think the news is far from the full story.</strong> Greg and Tom each said, to some degree, that what they read about AI and data centers is incomplete and that time will tell.</p>
+      <h3 id="what-i-read">What I read</h3>
+      <p><strong>AI researchers have said something similar about public conversation.</strong> Leah Govia interviewed AI researchers and developers in Canada for a cultural anthropology study. A common theme among the people she interviewed was that AI is nowhere near the level of capability shown in the media. One PhD student told her that “public conversation glosses over critical distinctions in what’s actually possible, and what we foresee as feasible, and what’s currently being done” (Govia, 2020, p. 46). Two professors told her that a wave of public excitement about AI comes “once every 10 years” (p. 51). Greg and Tom work with land, not with AI research, and they said something similar about the news. Govia also writes that sensationalized pictures of AI “foster anxious imaginaries in the public” (p. 55). Greg and Tom are part of that public, and neither of them expressed much anxiety to me. Govia’s phrase for what gets lost in the sensational coverage is “the ordinary, sometimes unassuming consequences” of AI (p. 42). Tom’s concern about utility economics is one of those.</p>
+      <p><strong>Tom’s concern has a mechanism behind it.</strong> Our professor shared a list of resources on AI and the environment, and one of them is about data centers and electric utilities. Eliza Martin and Ari Peskoe (2025) reviewed nearly 50 regulatory proceedings about electricity rates for data centers. They explain that regulated rates give utilities an opportunity to profit on their investments in new infrastructure, and they describe how utilities can pay for discounts to large technology companies “by socializing their costs through electricity prices charged to the public” (p. 1). Utilities tell regulators that data center costs are kept separate from everyone else’s bills, and the authors write that “verifying this claim is all but impossible” (p. 1). One reason is that utilities ask regulators to keep their contracts with data centers confidential (p. 2). This is a second way in which the news is not the full story. Some of the story is in contracts that utilities ask regulators to keep confidential. I think Tom’s wait-and-see position and his concern about utilities fit together.</p>
+      <p><strong>The costs and the benefits land on different people.</strong> Bender, Gebru, McMillan-Major, and Shmitchell (2021) wrote about the environmental cost of large language models in 2021. Their point about fairness is that the risks and benefits of the technology “do not accrue to the same people” (p. 612). Their example is global. People in the Maldives and Sudan bear the effects of climate change while large English language models serve other people. Martin and Peskoe describe a local version of the same pattern, in which ratepayers cover costs for a few large companies.</p>
+      <p><strong>My comparison has a history.</strong> Kate Crawford’s chapter on data in <em>The Atlas of AI</em> is about the words the AI field uses for what it takes. She writes that AI researchers came to see the internet as “something akin to a natural resource, there for the taking” (Crawford, 2021, p. 106). Terms like “data mining” and “data is the new oil” moved the idea of data away from something personal and toward something “inert and nonhuman” (p. 113). Citing Luke Stark and Anna Lauren Hoffmann, she calls metaphors of data as a natural resource “a well-established rhetorical trick used for centuries by colonial powers” (p. 113). In her words, “data” has become “a bloodless word; it disguises both its material origins and its ends” (p. 113).</p>
+      <p>Crawford’s chapter makes me look again at my own question. The technology industry already borrows heavily from the vocabulary of land and living systems. We say cloud, mining, harvest, stream, farm, and ecosystem. A computer scientist I read for this class, Raul Castro Fernandez (2025), proposes a field called “data ecology” to study “data ecosystems.” I have worked with computer hardware and software for forty years, and my hunch that AI is like a living ecosystem uses the vocabulary I learned there. That may be part of why the comparison comes easily to me.</p>
+      <p>A nature metaphor can also hide the people in the picture. When I picture soil, I picture something that sustains itself without anyone deciding to build it. The infrastructure beneath a chatbot was built by companies, and Martin and Peskoe show utilities and regulators deciding who pays for its power. Tom’s concern was about the grid and the economics of utilities, which is a concern about those decisions. Govia writes that technology is “co-produced” with social practices, norms, and institutions (pp. 46–47). Tom’s concern fits her account better than my metaphor does.</p>
+      <p><strong>Who is the question about?</strong> Bender and her coauthors write that the coherence of text produced by a language model “is in fact in the eye of the beholder” (p. 616). When we read language, we build a model of who is speaking and what we share with them, even when no one is there. I had used the flower and the soil to make a similar point about chatbots. I now think the point applies to my interview question too. “Is AI like life?” asks the listener to build a model of what AI is before they can compare it to anything. I think a bit of confusion is a reasonable response to that.</p>
+      <h3 id="what-i-can-reasonably-say">What I can reasonably say</h3>
+      <p>I set out to learn how people who work with land and living systems make sense of what AI is like. I can say three things about two of them.</p>
+      <p>First, my question interested Greg and Tom and also confused them a bit. What they told me about AI came from their own use of it and from their work. Greg uses it at work. Tom doesn’t see much use for it at work, and his concern is the grid and the utilities.</p>
+      <p>Second, neither expressed much anxiety, and both think the news is far from the full story. I can’t say from two conversations how common that pairing is.</p>
+      <p>Third, I learned something about my own comparison. I still think the flower and the soil is a useful picture of the difference between a chatbot and the infrastructure beneath it. But the words came from my side of the conversation, and Crawford shows how words borrowed from nature can make something built and owned sound like something that grows by itself. Tom’s concern about who pays for power is a question my metaphor doesn’t ask.</p>
+      <p>If I did this again I would change the question and widen the circle. I would ask what people have noticed AI changing around them, and let any comparison come from them. I would also start earlier, because two of the four people I asked had not answered when I wrote this, and four was already a small number. Govia says about her own study that a small sample can only represent a specific, local context (p. 58). The same is true of mine.</p>
+      <p>In September I wrote that I hoped to learn to make sense of the anthropology of AI “out loud,” and that the conversation should be “a barn raising.” These two conversations were a small start on that.</p>
+      <h3 id="sources-cited">Sources cited</h3>
+      <div class="sources">
+      <p>Bender, E. M., Gebru, T., McMillan-Major, A., &amp; Shmitchell, S. (2021). On the dangers of stochastic parrots: Can language models be too big? In <em>Conference on Fairness, Accountability, and Transparency (FAccT ’21)</em> (pp. 610–623). ACM. <a href="https://doi.org/10.1145/3442188.3445922" class="uri" target="_blank" rel="noopener">https://doi.org/10.1145/3442188.3445922</a></p>
+      <p>Castro Fernandez, R. (2025). Data ecology: Understanding and designing data ecosystems. <em>SIGMOD Record, 54</em>(4).</p>
+      <p>Crawford, K. (2021). Data. In <em>The atlas of AI: Power, politics, and the planetary costs of artificial intelligence</em> (pp. 89–121). Yale University Press.</p>
+      <p>Govia, L. (2020). Coproduction, ethics and artificial intelligence: A perspective from cultural anthropology. <em>Journal of Digital Social Research, 2</em>(3), 42–64.</p>
+      <p>Martin, E., &amp; Peskoe, A. (2025). <em>Extracting profits from the public: How utility ratepayers are paying for Big Tech’s power</em>. Environmental and Energy Law Program, Harvard Law School. <a href="https://eelp.law.harvard.edu/extracting-profits-from-the-public-how-utility-ratepayers-are-paying-for-big-techs-power/" class="uri" target="_blank" rel="noopener">https://eelp.law.harvard.edu/extracting-profits-from-the-public-how-utility-ratepayers-are-paying-for-big-techs-power/</a></p>
+      </div>
+      <h3 id="ai-use-disclosure">AI use disclosure</h3>
+      <ul>
+      <li>I held the two conversations myself.</li>
+      <li>My AI harness wrote the first full draft of this paper in one evening, December 19. I gave it my proposal, my December notes, excerpts from my Week 1 letter, a short summary of what Greg and Tom told me, and the sources.</li>
+      <li>The harness read the Crawford chapter, the Govia article, the Bender et al. paper, the Castro Fernandez abstract, and the first pages of the Martin and Peskoe paper. It chose the quotations and proposed the argument about nature metaphors.</li>
+      <li>The harness left bracketed notes wherever the paper needed a detail only I could supply.</li>
+      </ul>
+      </section>
+
+      <section class="paper" aria-labelledby="process">
+        <h2 id="process">How the short versions were made</h2>
+        <p>Seahag, my AI harness, made both short versions from my three clips. Seahag is Claude Code, Anthropic&rsquo;s coding agent, running the Claude Opus 5.5 model with instructions and tools I set up. I asked for a <span class="nowrap">15-minute</span> version and a <span class="nowrap">4-minute</span> version, and Seahag chose every cut.</p>
+        <ol>
+          <li>Seahag joined my three clips into the long version with ffmpeg, an open-source video tool, without re-encoding them.</li>
+          <li>It transcribed the audio on my computer with faster-whisper, an open-source version of OpenAI&rsquo;s Whisper speech recognition model, which records a time for each word. Claude read the text of the transcript but never received the audio.</li>
+          <li>It read the transcript beside the script I read from on the walk and wrote a list of the passages to keep, each named by its first and last words. The <span class="nowrap">15-minute</span> version keeps each part of the walk in order, from the introduction to the thank-you, and leaves out the dog calls, asides, repeated points and the Martin and Peskoe reading on utility rates. The <span class="nowrap">4-minute</span> version keeps the opening question, Greg, Pete and Angela, and a few lines on the readings. Both keep my disclosure about Pete and Angela.</li>
+          <li>A Python script found those words in the transcript and placed each cut where the sound drops to the background level, because Whisper often marks a word as ending before the sound does. It also closed up pauses longer than one and a half seconds. Then ffmpeg rendered each version from the list of cuts. Each cut shows as a jump in the picture.</li>
+          <li>Seahag checked the results by transcribing each short version again and looking at still frames from across it. The first render clipped the ends of some words (&ldquo;soil&rdquo; came back as &ldquo;soy&rdquo;), so Seahag changed how it placed the cuts and rendered both versions again. The second transcripts read through without clipped words.</li>
+        </ol>
+      </section>
+
+      <footer><a href="/">timshores.com</a></footer>
+    </main>
+  </body>
+</html>
+
+<style>
+  :root {
+    /* UMass Amherst brand colors, from umass.edu/brand (maroon as refined for screens, July 2026) */
+    --maroon: #840028;
+    --black: #212721;
+    --gray-dark: #373a36;
+    --gray-medium: #505759;
+    --gray-light: #a2aaad;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: #fff;
+    color: var(--black);
+    font-family: "Karla", sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.65;
+  }
+
+  main {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 3rem 1.5rem 4rem;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Besley", serif;
+    line-height: 1.25;
+    margin: 0;
+  }
+
+  h1 {
+    color: var(--maroon);
+    font-size: clamp(2.25rem, 6vw, 3.25rem);
+    font-weight: 600;
+    margin: 0.35rem 0 0.5rem;
+  }
+
+  p {
+    margin: 0 0 1rem;
+  }
+
+  a {
+    color: var(--maroon);
+    text-underline-offset: 0.15em;
+  }
+
+  .course {
+    color: var(--gray-medium);
+    font-size: 0.95rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin: 0;
+  }
+
+  .byline {
+    color: var(--gray-dark);
+    margin: 0 0 1.25rem;
+  }
+
+  .intro {
+    margin: 0;
+  }
+
+  .videos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin: 2.25rem 0 3.5rem;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  figure h2 {
+    color: var(--maroon);
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin-bottom: 0.6rem;
+  }
+
+  video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 9 / 16;
+    background: var(--black);
+    border-radius: 4px;
+  }
+
+  .paper {
+    border-top: 1px solid var(--gray-light);
+    padding-top: 2.5rem;
+  }
+
+  .paper > h2 {
+    color: var(--maroon);
+    font-size: 1.9rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+
+  .paper h3 {
+    color: var(--black);
+    font-size: 1.35rem;
+    font-weight: 600;
+    margin: 2.25rem 0 0.75rem;
+  }
+
+  .paper ol,
+  .paper ul {
+    margin: 0 0 1rem;
+    padding-left: 1.5rem;
+  }
+
+  .paper li {
+    margin-bottom: 0.4rem;
+  }
+
+  .sources p {
+    font-size: 1rem;
+    padding-left: 2rem;
+    text-indent: -2rem;
+    overflow-wrap: anywhere;
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+
+  footer {
+    border-top: 1px solid var(--gray-light);
+    margin-top: 3rem;
+    padding-top: 1.25rem;
+    font-size: 0.95rem;
+  }
+
+  @media (max-width: 720px) {
+    main {
+      padding: 2rem 1.1rem 3rem;
+    }
+
+    .videos {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2rem;
+    }
+
+    video {
+      width: auto;
+      max-width: 100%;
+      max-height: 62svh;
+      margin: 0 auto;
+    }
+  }
+</style>
